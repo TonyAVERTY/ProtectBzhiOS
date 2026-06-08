@@ -1,0 +1,293 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
+import { useAuth } from '../context/AuthContext';
+import * as api from '../services/api';
+import { registerForPushNotifications } from '../services/notifications';
+import { COLORS, API_ORIGIN } from '../config';
+
+WebBrowser.maybeCompleteAuthSession();
+
+type Mode = 'login' | 'register';
+
+export default function LoginScreen() {
+  const { signIn } = useAuth();
+  const [mode, setMode] = useState<Mode>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const isLogin = mode === 'login';
+
+  const handleSubmit = async () => {
+    if (!email.trim() || !password) {
+      Alert.alert('Champs requis', 'Veuillez renseigner votre email et votre mot de passe.');
+      return;
+    }
+    if (!isLogin && password !== passwordConfirm) {
+      Alert.alert('Mot de passe', 'Les mots de passe ne correspondent pas.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (isLogin) {
+        const result = await api.login(email.trim(), password);
+        signIn(result.user);
+        // Enregistrer le token push en arrière-plan (ne bloque pas la connexion).
+        registerForPushNotifications();
+      } else {
+        const result = await api.register(email.trim(), password, passwordConfirm);
+        if (result.pending_verification) {
+          Alert.alert(
+            'Vérifiez votre boîte mail',
+            "Un email de confirmation vous a été envoyé. Confirmez votre adresse puis connectez-vous.",
+          );
+          setMode('login');
+          setPassword('');
+          setPasswordConfirm('');
+        }
+      }
+    } catch (e: any) {
+      if (e?.payload?.pending_verification) {
+        Alert.alert(
+          'Email non confirmé',
+          "Confirmez votre adresse email avant de vous connecter. Vérifiez votre boîte mail.",
+        );
+      } else {
+        Alert.alert('Erreur', e?.message || 'Une erreur est survenue. Réessayez.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOAuth = async (provider: 'google' | 'apple') => {
+    setLoading(true);
+    try {
+      // URL de retour vers l'app : securebzh://auth en build, exp://… dans Expo Go.
+      const redirectUri = Linking.createURL('auth');
+      const startUrl = `${API_ORIGIN}/auth/${provider}.php?return=${encodeURIComponent(redirectUri)}`;
+
+      // preferEphemeralSession évite le dialogue iOS « Expo souhaite utiliser
+      // securebzh.fr pour se connecter » : la session n'accède pas aux cookies
+      // de Safari, donc iOS ouvre directement l'écran de connexion.
+      const result = await WebBrowser.openAuthSessionAsync(startUrl, redirectUri, {
+        preferEphemeralSession: true,
+      });
+
+      if (result.type === 'success' && result.url) {
+        const { queryParams } = Linking.parse(result.url);
+        const session = queryParams?.session as string | undefined;
+        const csrf = queryParams?.csrf as string | undefined;
+
+        if (session && csrf) {
+          const user = await api.completeOAuth(session, csrf);
+          signIn(user);
+          registerForPushNotifications();
+        } else {
+          Alert.alert('Connexion', "La connexion n'a pas pu être finalisée.");
+        }
+      }
+      // result.type === 'cancel' / 'dismiss' : l'utilisateur a fermé, on ne fait rien.
+    } catch (e: any) {
+      Alert.alert('Erreur', e?.message || 'Connexion externe échouée.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.logoContainer}>
+            <Text style={styles.logoText}>
+              Secure<Text style={styles.logoHighlight}>Bzh</Text>
+            </Text>
+            <Text style={styles.subtitle}>Surveillance de sites en temps réel</Text>
+          </View>
+
+          <View style={styles.form}>
+            <Text style={styles.label}>Email</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="vous@exemple.fr"
+              placeholderTextColor={COLORS.textMuted}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              value={email}
+              onChangeText={setEmail}
+              editable={!loading}
+            />
+
+            <Text style={styles.label}>Mot de passe</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="••••••••"
+              placeholderTextColor={COLORS.textMuted}
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+              editable={!loading}
+            />
+
+            {!isLogin && (
+              <>
+                <Text style={styles.label}>Confirmer le mot de passe</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="••••••••"
+                  placeholderTextColor={COLORS.textMuted}
+                  secureTextEntry
+                  value={passwordConfirm}
+                  onChangeText={setPasswordConfirm}
+                  editable={!loading}
+                />
+              </>
+            )}
+
+            <TouchableOpacity
+              style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleSubmit}
+              disabled={loading}
+              activeOpacity={0.85}
+            >
+              {loading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.buttonText}>
+                  {isLogin ? 'Se connecter' : "S'inscrire"}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.divider}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>ou</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <TouchableOpacity
+            style={[styles.oauthBtn, loading && styles.buttonDisabled]}
+            onPress={() => handleOAuth('google')}
+            disabled={loading}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.oauthIcon}>G</Text>
+            <Text style={styles.oauthText}>Continuer avec Google</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.oauthBtn, styles.oauthBtnApple, loading && styles.buttonDisabled]}
+            onPress={() => handleOAuth('apple')}
+            disabled={loading}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.oauthIcon, styles.oauthIconApple]}></Text>
+            <Text style={[styles.oauthText, styles.oauthTextApple]}>Continuer avec Apple</Text>
+          </TouchableOpacity>
+
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>
+              {isLogin ? 'Pas encore de compte ? ' : 'Déjà un compte ? '}
+              <Text
+                style={styles.footerLink}
+                onPress={() => !loading && setMode(isLogin ? 'register' : 'login')}
+              >
+                {isLogin ? "S'inscrire" : 'Se connecter'}
+              </Text>
+            </Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  logoContainer: { marginBottom: 40, alignItems: 'center' },
+  logoText: { fontSize: 32, fontWeight: '800', color: COLORS.text },
+  logoHighlight: { color: COLORS.primary },
+  subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 8 },
+  form: { marginBottom: 16 },
+  label: {
+    fontSize: 13,
+    color: COLORS.textSoft,
+    fontWeight: '600',
+    marginBottom: 6,
+    marginLeft: 2,
+  },
+  input: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    color: COLORS.text,
+    marginBottom: 16,
+    fontSize: 16,
+  },
+  button: {
+    backgroundColor: COLORS.primary,
+    paddingVertical: 15,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  buttonDisabled: { opacity: 0.6 },
+  buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  divider: { flexDirection: 'row', alignItems: 'center', marginVertical: 20 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
+  dividerText: { color: COLORS.textFaint, paddingHorizontal: 14, fontSize: 13 },
+  oauthBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.card,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingVertical: 14,
+    marginBottom: 12,
+  },
+  oauthBtnApple: { backgroundColor: '#000000', borderColor: '#000000' },
+  oauthIcon: {
+    color: COLORS.text,
+    fontSize: 17,
+    fontWeight: '800',
+    marginRight: 10,
+  },
+  oauthIconApple: { color: '#FFFFFF', fontSize: 18, marginRight: 8 },
+  oauthText: { color: COLORS.textSoft, fontSize: 15, fontWeight: '600' },
+  oauthTextApple: { color: '#FFFFFF' },
+  footer: { marginTop: 24, alignItems: 'center' },
+  footerText: { color: COLORS.textFaint, fontSize: 14 },
+  footerLink: { color: COLORS.primary, fontWeight: '700' },
+});
