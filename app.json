@@ -4,39 +4,50 @@
     "slug": "securebzh-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "scheme": "securebzh",
     "newArchEnabled": true,
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/4d42984c-4bb8-4482-ae74-bda36e27473d"
+    },
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F172A"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "fr.securebzh.mobile",
       "buildNumber": "1",
+      "usesAppleSignIn": true,
       "infoPlist": {
-        "UIBackgroundModes": [
-          "remote-notification",
-          "remote-notification"
-        ],
-        "ITSAppUsesNonExemptEncryption": false
-      },
+      "ITSAppUsesNonExemptEncryption": false
+    },
       "entitlements": {
         "aps-environment": "production"
       }
     },
     "android": {
       "package": "fr.securebzh.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#2563EB"
+      },
       "permissions": [
         "NOTIFICATIONS"
       ]
     },
     "plugins": [
-      "expo-secure-store",
       [
         "expo-notifications",
         {
           "color": "#2563EB"
         }
-      ],
-      "expo-web-browser"
+      ]
     ],
     "extra": {
       "eas": {

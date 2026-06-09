@@ -1,0 +1,2599 @@
+#8B5CF6
+#F59E0B
+#FFFFFF
+&&
+  (UIManager as any).getViewManagerConfig(
+)
+    );
+    const csv = [header.map(esc).join(
+) != null;
+
+// Import paresseux : on ne charge expo-blur que si la vue native existe, pour
+// éviter le warning « ExpoBlurView isn
+) : t(
+))
+      .catch(() => setOnboarded(true)); // en cas d
+), "L
+), "La connexion Apple n
+), "Renseignez l
+), ...lines].join(
+), e?.message ||
+).replace(/"/g,
+).trim().split(
+);
+
+  return (
+    <View style={{ flexDirection:
+);
+              }}
+              style={{ marginTop: 16, alignItems:
+);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  useAutoRefresh(load);
+
+  const handleLogout = () => {
+    Alert.alert(
+);
+            } catch (e: any) {
+              showToast(e?.message || t(
+);
+          setPassword(
+);
+          setPasswordConfirm(
+);
+          setTwoFA(true); // étape de vérification du code
+        } else {
+          signIn(result.user);
+        }
+      } else {
+        const result = await api.register(email.trim(), password, passwordConfirm);
+        if (result.pending_verification) {
+          Alert.alert(
+);
+        }
+      }
+    } catch (e: any) {
+      if (e?.payload?.pending_verification) {
+        Alert.alert(
+);
+      await loadSites();
+    }
+  };
+
+  const openDetail = async (site: Site) => {
+    setDetailSite(site);
+    setDetailData(null);
+    setDetailLoading(true);
+    try {
+      setDetailData(await api.getSiteDetail(site.id));
+    } catch {
+      // on garde au moins les infos de base
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const openSettings = (site: Site) => {
+    setDetailSite(null);
+    setEditSite(site);
+    setEditName(site.name ||
+);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (isLogin) {
+        const result = await api.login(email.trim(), password);
+        if (result.requires_2fa) {
+          setCode(
+);
+      return;
+    }
+    const esc = (v: any) => `"${String(v ??
+);
+      return;
+    }
+    if (!isLogin && password !== passwordConfirm) {
+      Alert.alert(
+);
+      return;
+    }
+    setInviting(true);
+    try {
+      const res = await api.inviteMember(email.trim());
+      setEmail('');
+      await load();
+      showToast(res.message || 'Invitation envoyée', 'success');
+    } catch (e: any) {
+      showToast(e?.message ||
+);
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.updateSite(editSite.id, {
+        name: editName.trim(),
+        url: editUrl.trim(),
+        check_interval: editInterval,
+        maintenance_mode: editMaintenance,
+      });
+      setEditSite(null);
+      await loadSites();
+      showToast(t('account.settingsSaved'), 'success');
+    } catch (e: any) {
+      showToast(e?.message || 'Enregistrement impossible.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = () => {
+    if (!editSite) return;
+    const site = editSite;
+    Alert.alert(
+      'Supprimer le site',
+      `Arrêter la surveillance de « ${site.name || site.url} » ?`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.deleteSite(site.id);
+              setEditSite(null);
+              setSites((prev) => prev.filter((s) => s.id !== site.id));
+              showToast(t('sites.siteDeleted'), 'success');
+            } catch (e: any) {
+              showToast(e?.message || 'Suppression impossible.', 'error');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const renderSite = ({ item, index }: { item: Site; index: number }) => {
+    const color =
+      item.status === 'online'
+        ? colors.online
+        : item.status === 'offline'
+        ? colors.offline
+        : colors.unknown;
+    const label =
+      item.status === 'online'
+        ? 'En ligne'
+        : item.status === 'offline'
+        ? 'Hors ligne'
+        : 'En attente';
+    const sIdx = sites.findIndex((s) => s.id === item.id);
+
+    return (
+      <FadeInView delay={Math.min(index, 8) * 45}>
+      <PressableScale
+        style={[styles.card, { borderLeftColor: color }]}
+        onPress={() => openDetail(item)}
+      >
+        <View style={styles.cardHeader}>
+          <View style={styles.dotWrap}>
+            <PulseDot color={color} size={9} />
+          </View>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={styles.siteName} numberOfLines={1}>
+              {item.name || item.url}
+            </Text>
+            <Text style={styles.siteUrl} numberOfLines={1}>
+              {item.url}
+            </Text>
+          </View>
+          <View style={[styles.badge, { backgroundColor: color }]}>
+            <Text style={styles.badgeText}>{label}</Text>
+          </View>
+          {canReorder && (
+            <View style={styles.reorderCol}>
+              <TouchableOpacity onPress={() => moveSite(item, -1)} disabled={sIdx <= 0} hitSlop={6}>
+                <Text style={[styles.reorderArrow, sIdx <= 0 && { opacity: 0.25 }]}>▲</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => moveSite(item, 1)}
+                disabled={sIdx >= sites.length - 1}
+                hitSlop={6}
+              >
+                <Text style={[styles.reorderArrow, sIdx >= sites.length - 1 && { opacity: 0.25 }]}>
+                  ▼
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.metrics}>
+          <Metric styles={styles} colors={colors} label=
+);
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.addSite(newUrl.trim(), newName.trim());
+      setAddVisible(false);
+      setNewUrl('');
+      setNewName('');
+      await loadSites();
+      showToast(t('sites.siteAdded'), 'success');
+    } catch (e: any) {
+      showToast(e?.message ||
+);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerify2FA = async () => {
+    if (code.trim().length < 6) {
+      Alert.alert(t(
+);
+    setEditUrl(site.url);
+    setEditInterval(site.check_interval || 30);
+    setEditMaintenance(!!site.maintenance_mode);
+  };
+
+  const handleSave = async () => {
+    if (!editSite) return;
+    if (!editUrl.trim()) {
+      Alert.alert(t(
+);
+    try {
+      await Share.share({ title: `Rapport SecureBzh (${period} jours)`, message: csv });
+    } catch {
+      // partage annulé
+    }
+  };
+
+  const statusColor = (s: string) =>
+    s ===
+);
+    }
+  };
+
+  const openUrl = (url: string) => Linking.openURL(url).catch(() => {});
+
+  const copySecretKey = async () => {
+    await Clipboard.setString(twoFASecret);
+    showToast(t('account.copiedToClipboard'), 'success');
+  };
+
+  const openAuthApp = async () => {
+    try {
+      // Essayer d'ouvrir via l'URI otpauth
+      await Linking.openURL(twoFAUri);
+    } catch {
+      // Fallback : copier la clé et conseiller l'utilisateur
+      showToast(
+        'Ouvrez Google Authenticator ou Microsoft Authenticator manuellement, puis ajoutez cette clé.',
+        'info'
+      );
+      copySecretKey();
+    }
+  };
+
+  const startEnable2FA = async () => {
+    try {
+      const { secret, otpauth_uri } = await api.setup2FA();
+      setTwoFASecret(secret);
+      setTwoFAUri(otpauth_uri);
+      setTwoFACode('');
+      setTwoFAMode('enable');
+    } catch (e: any) {
+      showToast(e?.message || t('account.twoFaSetupFailed'), 'error');
+    }
+  };
+
+  const confirm2FA = async () => {
+    if (twoFACode.trim().length < 6) {
+      showToast(t('account.twoFaCodeRequired'), 'info');
+      return;
+    }
+    setTwoFABusy(true);
+    try {
+      if (twoFAMode === 'enable') {
+        await api.enable2FA(twoFACode.trim());
+        showToast(t('account.twoFaEnabled'), 'success');
+      } else {
+        await api.disable2FA(twoFACode.trim());
+        showToast(t('account.twoFaDisabled'), 'success');
+      }
+      setTwoFAMode(null);
+      setTwoFACode('');
+      await load();
+    } catch (e: any) {
+      showToast(e?.message || t('account.twoFaCodeInvalid2'), 'error');
+    } finally {
+      setTwoFABusy(false);
+    }
+  };
+
+  const handleShareStatus = () => {
+    if (!account?.status_url) return;
+    Share.share({
+      title: 'Statut de mes services',
+      message: `Suivez l'état de mes services en temps réel : ${account.status_url}`,
+    }).catch(() => {});
+  };
+
+  const handleExportData = async () => {
+    try {
+      showToast(t('account.dataExporting'), 'info');
+      const data = await api.exportData();
+      await Share.share({
+        title: 'Mes données SecureBzh',
+        message: JSON.stringify(data, null, 2),
+      });
+    } catch (e: any) {
+      showToast(e?.message || t('account.exportFailed'), 'error');
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Supprimer mon compte',
+      'Cette action est définitive. Tous vos sites, alertes et données seront supprimés, et votre abonnement éventuel sera annulé. Continuer ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: () => {
+            // Double confirmation pour une action irréversible.
+            Alert.alert(
+              'Confirmer la suppression',
+              'Voulez-vous vraiment supprimer définitivement votre compte SecureBzh ?',
+              [
+                { text: 'Annuler', style: 'cancel' },
+                {
+                  text: 'Oui, supprimer',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await api.deleteAccount();
+                    } catch {
+                      // Quoi qu'il arrive, on déconnecte localement.
+                    } finally {
+                      await signOut();
+                    }
+                  },
+                },
+              ]
+            );
+          },
+        },
+      ]
+    );
+  };
+
+  const themeOptions: { value: ThemeMode; label: string }[] = [
+    { value: 'system', label: 'Système' },
+    { value: 'light', label: 'Clair' },
+    { value: 'dark', label: 'Sombre' },
+  ];
+
+  const name = account?.user.name || user?.name || '';
+  const email = account?.user.email || user?.email || '';
+  const initial = (name || email || '?')[0]?.toUpperCase();
+  const planIsPaid = account ? account.plan.id !== 'free' : false;
+  const planAccent = account?.plan.id === 'enterprise' ? '#FBBF24' : '#60A5FA';
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Compte</Text>
+      </View>
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size=
+);
+    } catch (e: any) {
+      showToast(e?.message ||
+);
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const handleRevoke = (member: TeamMember) => {
+    Alert.alert("Révoquer l
+);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Connexion Apple NATIVE (feuille iOS, sans navigateur).
+  const handleAppleNative = async () => {
+    setLoading(true);
+    try {
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+
+      if (!credential.identityToken) {
+        Alert.alert(t(
+);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (twoFA) {
+    return (
+      <SafeAreaView style={styles.container} edges={[
+);
+    } finally {
+      setSavingAlerts(false);
+    }
+  };
+
+  const load = useCallback(async () => {
+    try {
+      setTeam(await api.getTeam());
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useAutoRefresh(load);
+
+  const handleInvite = async () => {
+    if (!email.trim()) {
+      Alert.alert(
+);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const moveSite = async (site: Site, dir: -1 | 1) => {
+    const idx = sites.findIndex((s) => s.id === site.id);
+    const newIdx = idx + dir;
+    if (idx < 0 || newIdx < 0 || newIdx >= sites.length) return;
+    const arr = [...sites];
+    [arr[idx], arr[newIdx]] = [arr[newIdx], arr[idx]];
+    setSites(arr); // optimiste
+    try {
+      await api.reorderSites(arr.map((s) => s.id));
+    } catch {
+      showToast(t(
+)}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.divider}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>{t(
+)}
+              </Text>
+            </Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  scroll: { flexGrow: 1, justifyContent:
+)}
+              <Text
+                style={styles.footerLink}
+                onPress={() => !loading && setMode(isLogin ?
+)}
+              >
+                {isLogin ? t(
+)}
+            </Text>
+            <Text style={styles.subtitle}>{t(
+)}
+            body={t(
+)}
+            disabled={loading}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.oauthIcon}>G</Text>
+            <Text style={styles.oauthText}>{t(
+)}
+            note={t(
+)}
+            onPrimary={goNext}
+          />
+        );
+      case 1:
+        return (
+          <StepView
+            styles={styles}
+            colors={colors}
+            icon="notifications"
+            title={t(
+)}
+            onPrimary={handleEnableLock}
+            secondaryLabel={t(
+)}
+            onPrimary={handleEnableNotifs}
+            secondaryLabel={t(
+)}
+            onSecondary={goNext}
+            busy={busy}
+          />
+        );
+      case 2:
+      default:
+        return (
+          <StepView
+            styles={styles}
+            colors={colors}
+            icon="lock-closed"
+            title={t(
+)}
+            onSecondary={onDone}
+            busy={busy}
+          />
+        );
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container} edges={[
+)}
+            primaryLabel={t(
+)}
+      </Text>
+      <TouchableOpacity
+        style={[styles.btn, { backgroundColor: colors.primary }]}
+        onPress={onRetry}
+        activeOpacity={0.85}
+      >
+        <Text style={styles.btnText}>{t(
+)}"`;
+    const header = [
+)}</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="••••••••"
+                  placeholderTextColor={colors.textMuted}
+                  secureTextEntry
+                  value={passwordConfirm}
+                  onChangeText={setPasswordConfirm}
+                  editable={!loading}
+                />
+              </>
+            )}
+
+            <TouchableOpacity
+              style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleSubmit}
+              disabled={loading}
+              activeOpacity={0.85}
+            >
+              {loading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.buttonText}>
+                  {isLogin ? t(
+)}</Text>
+            <TextInput
+              style={[styles.input, { textAlign:
+)}</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="••••••••"
+              placeholderTextColor={colors.textMuted}
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+              editable={!loading}
+            />
+
+            {!isLogin && (
+              <>
+                <Text style={styles.label}>{t(
+)}</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <TouchableOpacity
+            style={[styles.oauthBtn, loading && styles.buttonDisabled]}
+            onPress={() => handleOAuth(
+)}</Text>
+          </TouchableOpacity>
+
+          {appleAvailable && (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+              buttonStyle={
+                scheme ===
+)}</Text>
+          </View>
+
+          <View style={styles.form}>
+            <Text style={styles.label}>{t(
+)}</Text>
+        </TouchableOpacity>
+      </View>
+
+      <FadeInView key={step} style={styles.body} offset={20}>
+        {renderStep()}
+      </FadeInView>
+    </SafeAreaView>
+  );
+}
+
+function StepView({
+  styles,
+  colors,
+  icon,
+  title,
+  body,
+  note,
+  primaryLabel,
+  onPrimary,
+  secondaryLabel,
+  onSecondary,
+  busy,
+}: {
+  styles: ReturnType<typeof makeStyles>;
+  colors: ThemeColors;
+  icon: IconName;
+  title: string;
+  body: string;
+  note?: string;
+  primaryLabel: string;
+  onPrimary: () => void;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
+  busy?: boolean;
+}) {
+  return (
+    <View style={styles.stepInner}>
+      <View style={styles.iconWrap}>
+        <Ionicons name={icon} size={54} color={colors.primary} />
+      </View>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.bodyText}>{body}</Text>
+      {note ? <Text style={styles.note}>{note}</Text> : null}
+
+      <View style={styles.actions}>
+        <TouchableOpacity
+          style={[styles.primaryBtn, busy && { opacity: 0.6 }]}
+          onPress={onPrimary}
+          disabled={busy}
+          activeOpacity={0.85}
+        >
+          {busy ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.primaryBtnText}>{primaryLabel}</Text>
+          )}
+        </TouchableOpacity>
+        {secondaryLabel && onSecondary ? (
+          <TouchableOpacity style={styles.secondaryBtn} onPress={onSecondary} disabled={busy}>
+            <Text style={styles.secondaryBtnText}>{secondaryLabel}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const makeStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bg },
+    topBar: {
+      flexDirection:
+)}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, justifyContent:
+)}</Text>
+      <Text style={[styles.text, { color: colors.textFaint }]}>
+        {message || t(
+)}</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                setTwoFA(false);
+                setCode(
+,
+              fontVariant: [
+,
+            "Un email de confirmation vous a été envoyé. Confirmez votre adresse puis connectez-vous.",
+          );
+          setMode(
+,
+            backgroundColor: scheme ===
+,
+          "Confirmez votre adresse email avant de vous connecter. Vérifiez votre boîte mail.",
+        );
+      } else {
+        Alert.alert(
+,
+          onPress: async () => {
+            try {
+              await api.revokeSessions();
+              showToast(t(
+,
+          style:
+,
+          },
+        ]}
+      >
+        <View
+          ref={barRef}
+          {...pan.panHandlers}
+          onLayout={(e) => {
+            setBarWidth(e.nativeEvent.layout.width);
+            barRef.current?.measureInWindow((x) => {
+              barLeftRef.current = x;
+            });
+          }}
+          style={[styles.bar, { borderColor: colors.border }]}
+        >
+          {/* Fond verre dépoli */}
+          <GlassView scheme={scheme} style={StyleSheet.absoluteFill} />
+
+          {/* Pastille active (suit le doigt pendant le drag) */}
+          {tabWidth > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.pillTrack, { width: tabWidth, transform: [{ translateX }] }]}
+            >
+              <View style={[styles.pill, { backgroundColor: colors.primary +
+,
+        sup.hasHardware && !sup.isEnrolled
+          ? "Configurez d
+,
+      [
+        { text:
+,
+      alignItems:
+,
+      alignSelf:
+,
+      backgroundColor: colors.card,
+      borderRadius: 12,
+      padding: 4,
+      gap: 4,
+    },
+    segmentItem: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems:
+,
+      justifyContent:
+,
+      marginBottom: 10,
+    },
+    incidentTitle: { fontSize: 14, fontWeight:
+,
+      marginBottom: 32,
+    },
+    title: { fontSize: 26, fontWeight:
+,
+      marginTop: 2,
+    },
+    statsRow: { flexDirection:
+,
+      marginTop: 3,
+    },
+    incidentHeader: {
+      flexDirection:
+,
+      marginTop: 40,
+      paddingHorizontal: 24,
+      lineHeight: 20,
+    },
+    card: { backgroundColor: colors.card, borderRadius: 14, padding: 16, marginBottom: 12 },
+    cardHead: { flexDirection:
+,
+      paddingHorizontal: 20,
+      paddingTop: 8,
+    },
+    dots: { flexDirection:
+,
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    exportBtnText: { color: colors.textSoft, fontWeight:
+,
+      textTransform:
+,
+    alignItems:
+,
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingVertical: 14,
+    marginBottom: 12,
+  },
+  oauthBtnApple: { backgroundColor:
+,
+    height: 62,
+    borderRadius: 30,
+    borderWidth: 1,
+    alignItems:
+,
+    justifyContent:
+,
+    marginBottom: 6,
+    marginLeft: 2,
+  },
+  input: {
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    color: colors.text,
+    marginBottom: 16,
+    fontSize: 16,
+  },
+  button: {
+    backgroundColor: colors.primary,
+    paddingVertical: 15,
+    borderRadius: 12,
+    alignItems:
+,
+    marginRight: 10,
+  },
+  oauthIconApple: { color:
+,
+    marginTop: 4,
+  },
+  buttonDisabled: { opacity: 0.6 },
+  buttonText: { color:
+,
+    overflow:
+,
+    },
+    incidentBadgeText: { color:
+,
+    },
+    primaryBtnText: { color:
+,
+  },
+  pillTrack: { position:
+, "Renseignez l
+, [
+      { text:
+, `Retirer l'accès de ${member.email} ?`, [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Révoquer',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.revokeMember(member.id);
+            setTeam((prev) =>
+              prev ? { ...prev, members: prev.members.filter((m) => m.id !== member.id) } : prev
+            );
+            showToast('Accès retiré', 'success');
+          } catch (e: any) {
+            showToast(e?.message || 'Révocation impossible.', 'error');
+          }
+        },
+      },
+    ]);
+  };
+
+  const shareLink = (member: TeamMember) => {
+    Share.share({
+      message: `Rejoignez mon tableau de bord SecureBzh : ${member.invite_link}`,
+    }).catch(() => {});
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <View style={styles.center}>
+          <ActivityIndicator size=
+, alignItems:
+, borderColor:
+, color: colors.text },
+    incidentBadge: {
+      minWidth: 24,
+      height: 24,
+      borderRadius: 12,
+      paddingHorizontal: 8,
+      alignItems:
+, color: colors.text },
+    siteUrl: { fontSize: 12, color: colors.textFaint, marginTop: 2 },
+    uptimeBlock: { alignItems:
+, color: colors.text },
+    subtitle: { fontSize: 13, color: colors.textFaint, marginTop: 2 },
+    filters: {
+      paddingHorizontal: 16,
+      paddingBottom: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.card,
+    },
+    segment: {
+      flexDirection:
+, color: colors.text },
+  logoHighlight: { color: colors.primary },
+  subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 8 },
+  form: { marginBottom: 16 },
+  label: {
+    fontSize: 13,
+    color: colors.textSoft,
+    fontWeight:
+, color: colors.text, marginBottom: 6 }]}>
+              {t(
+, color: colors.text, textAlign:
+, color: colors.textSoft },
+    statLabel: {
+      fontSize: 10,
+      color: colors.textFaint,
+      fontWeight:
+, e?.message ||
+, flex: 1 },
+    statVal: { fontSize: 14, fontWeight:
+, fontSize: 12 },
+    noIncident: { fontSize: 13, color: colors.textFaint },
+    incidentRow: { flexDirection:
+, fontSize: 13 },
+    chip: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 20,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      maxWidth: 160,
+    },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    chipText: { color: colors.textSoft, fontWeight:
+, fontSize: 13 },
+    chipTextActive: { color:
+, fontSize: 13 },
+    segmentTextActive: { color:
+, fontSize: 16, fontWeight:
+, fontSize: 18, marginRight: 8 },
+  oauthText: { color: colors.textSoft, fontSize: 15, fontWeight:
+, fontWeight:
+, gap: 8 },
+    dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.border },
+    dotActive: { backgroundColor: colors.primary, width: 22 },
+    dotDone: { backgroundColor: colors.primary },
+    skip: { color: colors.textFaint, fontSize: 15, fontWeight:
+, height: 50, marginBottom: 12 },
+  oauthIcon: {
+    color: colors.text,
+    fontSize: 17,
+    fontWeight:
+, justifyContent:
+, letterSpacing: 8, fontSize: 24 }]}
+              placeholder="000000"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+              maxLength={6}
+              value={code}
+              onChangeText={setCode}
+              autoFocus
+              editable={!loading}
+            />
+            <TouchableOpacity
+              style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleVerify2FA}
+              disabled={loading}
+            >
+              {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>{t(
+, lineHeight: 20, marginBottom: 24 },
+  btn: { paddingVertical: 13, paddingHorizontal: 36, borderRadius: 12 },
+  btnText: { color:
+, lineHeight: 24 },
+    note: { fontSize: 13, color: colors.textFaint, textAlign:
+, marginBottom: 14 },
+    siteName: { fontSize: 16, fontWeight:
+, marginBottom: 16 },
+    bodyText: { fontSize: 16, color: colors.textSoft, textAlign:
+, marginBottom: 16 },
+    stat: { alignItems:
+, marginBottom: 16 },
+    uptimeVal: { fontSize: 34, fontWeight:
+, marginTop: 16, fontStyle:
+, marginTop: 16, marginBottom: 6 },
+  text: { fontSize: 14, textAlign:
+, marginTop: 4 },
+    secondaryBtnText: { color: colors.textFaint, fontSize: 15, fontWeight:
+, marginVertical: 20 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
+  dividerText: { color: colors.textFaint, paddingHorizontal: 14, fontSize: 13 },
+  oauthBtn: {
+    flexDirection:
+, onPress: () => signOut() },
+    ]);
+  };
+
+  const openManage = () => {
+    if (account?.manage_url) Linking.openURL(account.manage_url).catch(() => {});
+  };
+
+  const handleToggleLock = async (next: boolean) => {
+    const ok = await setLockEnabled(next);
+    if (!ok && next) {
+      const sup = await getBiometricSupport();
+      Alert.alert(
+, padding: 24 },
+  logoContainer: { marginBottom: 40, alignItems:
+, padding: 32 },
+  title: { fontSize: 18, fontWeight:
+, r.rt_avg, r.rt_min, r.rt_max, r.incident_count, r.total_checks]
+        .map(esc)
+        .join(
+, style:
+, top: 8, bottom: 8, left: 0, paddingHorizontal: 12 },
+  pill: { flex: 1, borderRadius: 19 },
+  tab: { flex: 1, height:
+../components/ErrorState
+../components/FadeInView
+../components/PressableScale
+../components/PulseDot
+../components/ResponseChart
+../components/RollingNumber
+../components/Shimmer
+../config
+../context/AppLockContext
+../context/AuthContext
+../context/LanguageContext
+../context/ThemeContext
+../context/ToastContext
+../hooks/useAutoRefresh
+../services/api
+../services/haptics
+../services/notifications
+./GlassView
+/>
+                      ) : (
+                        <Text style={styles.savePrefsBtnText}>Enregistrer</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            ))
+          )}
+
+          <Text style={styles.note}>
+            Les membres invités ont accès en lecture seule : ils voient vos sites et alertes, mais
+            ne peuvent rien modifier.
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+function AlertToggle({
+  styles,
+  colors,
+  label,
+  value,
+  onChange,
+}: {
+  styles: ReturnType<typeof makeStyles>;
+  colors: ThemeColors;
+  label: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <View style={styles.toggleRow}>
+      <Text style={styles.toggleLabel}>{label}</Text>
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ false: colors.border, true: colors.primary }}
+        thumbColor=
+/>
+                ) : (
+                  <Text style={styles.modalConfirmText}>Ajouter</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* ── Modale réglages ───────────────────────────────────────────── */}
+      <Modal
+        visible={editSite !== null}
+        transparent
+        animationType=
+/>
+              ) : (
+                <Text style={styles.inviteBtnText}>Inviter</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {/* Membres */}
+          <Text style={styles.sectionTitle}>
+            Membres invités {team ? `(${team.members.length})` : ''}
+          </Text>
+
+          {team && team.members.length === 0 ? (
+            <Text style={styles.emptyText}>Aucun collaborateur invité pour l'instant.</Text>
+          ) : (
+            team?.members.map((m) => (
+              <View key={m.id} style={styles.memberBlock}>
+                <View style={styles.memberRow}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>{(m.name || m.email)[0]?.toUpperCase()}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.memberName} numberOfLines={1}>
+                      {m.name || m.email}
+                    </Text>
+                    <Text style={styles.memberEmail} numberOfLines={1}>
+                      {m.accepted ? `Actif · rejoint ${m.joined_ago}` : 'En attente'}
+                    </Text>
+                  </View>
+                  {!m.accepted && (
+                    <TouchableOpacity style={styles.linkBtn} onPress={() => shareLink(m)}>
+                      <Text style={styles.linkBtnText}>Lien</Text>
+                    </TouchableOpacity>
+                  )}
+                  {m.accepted && (
+                    <TouchableOpacity style={styles.linkBtn} onPress={() => toggleAlerts(m)}>
+                      <Text style={styles.linkBtnText}>Alertes</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity style={styles.revokeBtn} onPress={() => handleRevoke(m)}>
+                    <Text style={styles.revokeBtnText}>Retirer</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {expanded === m.id && (
+                  <View style={styles.alertsPanel}>
+                    <Text style={styles.alertsPanelTitle}>Alertes reçues par ce membre</Text>
+                    <AlertToggle
+                      styles={styles}
+                      colors={colors}
+                      label=
+/>
+              </View>
+
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={[styles.modalBtn, styles.modalCancel]}
+                  onPress={() => setEditSite(null)}
+                  disabled={saving}
+                >
+                  <Text style={styles.modalCancelText}>Annuler</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalBtn, styles.modalConfirm, saving && { opacity: 0.6 }]}
+                  onPress={handleSave}
+                  disabled={saving}
+                >
+                  {saving ? (
+                    <ActivityIndicator color=
+/>
+            </View>
+
+            <View style={styles.lockRow}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={styles.lockTitle}>Double authentification (2FA)</Text>
+                <Text style={styles.lockDesc}>
+                  {account?.user.totp_enabled
+                    ? 'Activée — un code est demandé à la connexion.'
+                    : 'Ajoutez un code temporaire à la connexion (Google Authenticator, Authy…).'}
+                </Text>
+              </View>
+              {account?.user.totp_enabled ? (
+                <TouchableOpacity
+                  style={styles.twoFABtnOff}
+                  onPress={() => {
+                    setTwoFACode('');
+                    setTwoFAMode('disable');
+                  }}
+                >
+                  <Text style={styles.twoFABtnOffText}>Désactiver</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity style={styles.twoFABtnOn} onPress={startEnable2FA}>
+                  <Text style={styles.twoFABtnOnText}>Activer</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <TouchableOpacity style={styles.revokeSessionsBtn} onPress={handleRevokeSessions}>
+              <Text style={styles.revokeSessionsText}>Déconnecter les autres appareils</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Activité du compte */}
+          {audit.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Activité du compte</Text>
+              {audit.slice(0, 8).map((a, i) => (
+                <View key={i} style={styles.auditRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.auditLabel}>{a.label}</Text>
+                    {a.ip ? <Text style={styles.auditIp}>{a.ip}</Text> : null}
+                  </View>
+                  <Text style={styles.auditTime}>{a.time_ago}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Légal */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Légal</Text>
+            <TouchableOpacity style={styles.linkRow} onPress={() => openUrl(PRIVACY_URL)}>
+              <Text style={styles.linkRowText}>Politique de confidentialité</Text>
+              <Text style={styles.linkRowChevron}>↗</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.linkRow} onPress={() => openUrl(TERMS_URL)}>
+              <Text style={styles.linkRowText}>Conditions générales</Text>
+              <Text style={styles.linkRowChevron}>↗</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.linkRow} onPress={handleExportData}>
+              <Text style={styles.linkRowText}>Exporter mes données (RGPD)</Text>
+              <Text style={styles.linkRowChevron}>⬇</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.linkRow} onPress={handleShareStatus}>
+              <Text style={styles.linkRowText}>Partager ma page de statut</Text>
+              <Text style={styles.linkRowChevron}>↗</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Actions */}
+          <TouchableOpacity style={styles.secondaryBtn} onPress={() => sendLocalTestNotification()}>
+            <Text style={styles.secondaryBtnText}>Tester une notification</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+            <Text style={styles.logoutBtnText}>Se déconnecter</Text>
+          </TouchableOpacity>
+
+          {/* Zone de danger */}
+          <View style={styles.dangerZone}>
+            <Text style={styles.dangerTitle}>Zone de danger</Text>
+            <Text style={styles.dangerDesc}>
+              La suppression de votre compte est définitive et irréversible.
+            </Text>
+            <TouchableOpacity style={styles.deleteBtn} onPress={handleDeleteAccount}>
+              <Text style={styles.deleteBtnText}>Supprimer mon compte</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      )}
+
+      {/* Modale 2FA (activation / désactivation) */}
+      <Modal
+        visible={twoFAMode !== null}
+        transparent
+        animationType=
+: `${r.uptime_pct}%`}
+                    </Text>
+                    <Text style={styles.uptimeLabel}>Disponibilité sur {period} jours</Text>
+                  </View>
+
+                  {/* Temps de réponse */}
+                  <View style={styles.statsRow}>
+                    <Stat styles={styles} label="Moy." value={r.rt_avg ? `${r.rt_avg} ms` :
+: l
+: o.offline > 0
+                    ? `${o.offline} site(s) hors ligne`
+                    :
+: undefined}
+        >
+          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+            <View style={styles.logoContainer}>
+              <Text style={styles.logoText}>
+                Secure<Text style={styles.logoHighlight}>Bzh</Text>
+              </Text>
+            </View>
+            <Text style={[styles.subtitle, { fontSize: 20, fontWeight:
+: undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.logoContainer}>
+            <Text style={styles.logoText}>
+              Secure<Text style={styles.logoHighlight}>Bzh</Text>
+            </Text>
+            <Text style={styles.subtitle}>{t(
+;
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container} edges={[
+;
+
+  return (
+    <SafeAreaView style={styles.container} edges={[
+;
+  const animatedScore = useCountUp(data?.health_score ?? 0);
+  const cOnline = useCountUp(data?.online ?? 0, 700);
+  const cAvg = useCountUp(data?.avg_response_ms ?? 0, 800);
+
+  const isPaidPlan = (user?.plan ||
+;
+  const planAccent = user?.plan ===
+;
+  const planName = PLAN_NAMES[user?.plan ||
+>
+          {/* Inviter */}
+          <View style={styles.inviteCard}>
+            <Text style={styles.inviteTitle}>Inviter un collaborateur</Text>
+            <Text style={styles.inviteDesc}>
+              Il recevra un lien pour accéder à votre tableau de bord en lecture seule.
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder=
+? AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+                  : AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+              }
+              cornerRadius={12}
+              style={styles.appleBtn}
+              onPress={handleAppleNative}
+            />
+          )}
+
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>
+              {isLogin ? t(
+? colors.offline : colors.unknown;
+
+  const filtered = siteFilter == null ? reports : reports.filter((r) => r.id === siteFilter);
+
+  return (
+    <SafeAreaView style={styles.container} edges={[
+? colors.online : s ===
+Activer
+Bon après-midi
+Bonjour
+Bonsoir
+Business
+Désactiver
+En attente
+En ligne
+Gratuit
+Hors ligne
+Les notifications sont bloquées pour SecureBzh. Activez-les dans les Réglages iOS pour être alerté des pannes.
+Notifications désactivées
+Ouvrir les Réglages
+Plus tard
+Pro
+Sites en ligne
+Temps réponse moyen
+Tu pourras l'activer quand tu veux dans Compte → Sécurité.
+Verrouillage
+],
+            }}
+          >
+            {n}
+          </Text>
+        ))}
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * Affiche un nombre dont chaque chiffre défile à l
+];
+    const lines = reports.map((r) =>
+      [r.name || r.url, r.url, r.status, r.uptime_pct ??
+];
+}) {
+  // Démarre à 0 puis roule jusqu
+]}>
+        <ErrorState onRetry={load} />
+      </SafeAreaView>
+    );
+  }
+
+  const o = data;
+  const healthColor =
+    !o || o.health_score === 100
+      ? colors.online
+      : o.offline > 0
+      ? colors.offline
+      :
+]}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS ===
+]}>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <SafeAreaView style={styles.container} edges={[
+]}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS ===
+]}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+      >
+        <Text style={styles.greeting}>
+          {greeting()}
+          {firstName ? `, ${firstName}` :
+]}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Rapports</Text>
+        <Text style={styles.subtitle}>Disponibilité, performance et incidents</Text>
+      </View>
+
+      {/* Filtres */}
+      <View style={styles.filters}>
+        <View style={styles.segment}>
+          {PERIODS.map((p) => {
+            const active = period === p;
+            return (
+              <TouchableOpacity
+                key={p}
+                style={[styles.segmentItem, active && styles.segmentItemActive]}
+                onPress={() => setPeriod(p)}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                  {p} jours
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {reports.length > 1 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsRow}
+          >
+            <Chip
+              styles={styles}
+              label="Tous les sites"
+              active={siteFilter == null}
+              onPress={() => setSiteFilter(null)}
+            />
+            {reports.map((r) => (
+              <Chip
+                styles={styles}
+                key={r.id}
+                label={r.name || r.url}
+                active={siteFilter === r.id}
+                onPress={() => setSiteFilter(r.id)}
+              />
+            ))}
+          </ScrollView>
+        )}
+
+        {reports.length > 0 && (
+          <TouchableOpacity style={styles.exportBtn} onPress={exportCsv} activeOpacity={0.85}>
+            <Text style={styles.exportBtnText}>⬇ Exporter en CSV</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      ) : error && reports.length === 0 ? (
+        <ErrorState onRetry={load} />
+      ) : (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {filtered.length === 0 ? (
+            <Text style={styles.empty}>
+              Aucune donnée pour ce filtre. Ajoutez un site et laissez la surveillance tourner.
+            </Text>
+          ) : (
+            filtered.map((r, i) => (
+              <FadeInView key={r.id} delay={Math.min(i, 8) * 50}>
+                <View style={styles.card}>
+                  <View style={styles.cardHead}>
+                    <PulseDot color={statusColor(r.status)} size={9} />
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={styles.siteName} numberOfLines={1}>
+                        {r.name || r.url}
+                      </Text>
+                      <Text style={styles.siteUrl} numberOfLines={1}>
+                        {r.url}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Disponibilité période */}
+                  <View style={styles.uptimeBlock}>
+                    <Text style={[styles.uptimeVal, { color: uptimeColor(colors, r.uptime_pct) }]}>
+                      {r.uptime_pct === null ?
+]}>
+      <View style={styles.topBar}>
+        {/* Indicateur d
+a pas pu être finalisée.");
+        }
+      }
+      // result.type ===
+active automatiquement dès le prochain build natif.
+ */
+const BLUR_AVAILABLE =
+  typeof (UIManager as any)?.getViewManagerConfig ===
+ajout d
+ajouter le site.",
+app
+  }, []);
+
+  const complete = useCallback(() => {
+    setOnboarded(true);
+    SecureStore.setItemAsync(KEY,
+app est verrouillée.
+ * Déclenche automatiquement Face ID / code à l
+appareil est hors ligne.
+ * Guardé : si NetInfo natif n
+apparition).
+  const translateY = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.spring(translateY, {
+      toValue: -digit * height,
+      useNativeDriver: true,
+      friction: 11,
+      tension: 70,
+    }).start();
+  }, [digit, height, translateY]);
+
+  return (
+    <View style={{ height, overflow:
+as IconName, labelKey: route.name });
+            return (
+              <View key={route.key} style={styles.tab} pointerEvents="none">
+                <TabItem
+                  focused={focused}
+                  icon={focused ? cfg.on : cfg.off}
+                  label={t(cfg.labelKey)}
+                  color={focused ? colors.primary : colors.textFaint}
+                />
+              </View>
+            );
+          })}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function TabItem({
+  focused,
+  icon,
+  label,
+  color,
+}: {
+  focused: boolean;
+  icon: IconName;
+  label: string;
+  color: string;
+}) {
+  const scale = useRef(new Animated.Value(focused ? 1 : 0.9)).current;
+
+  useEffect(() => {
+    Animated.spring(scale, {
+      toValue: focused ? 1 : 0.92,
+      useNativeDriver: true,
+      friction: 6,
+      tension: 140,
+    }).start();
+  }, [focused, scale]);
+
+  return (
+    <Animated.View style={[styles.item, { transform: [{ scale }] }]}>
+      <Ionicons name={icon} size={23} color={color} />
+      <Text style={[styles.label, { color }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingHorizontal: 16, paddingTop: 8, backgroundColor:
+as IconName, off:
+authentification a été annulée ou n
+authentification dès que l
+authentification.
+autoCapitalize=
+autoCorrect={false}
+                keyboardType=
+autoCorrect={false}
+              keyboardType=
+autoCorrect={false}
+              value={email}
+              onChangeText={setEmail}
+              editable={!inviting}
+            />
+            <TouchableOpacity
+              style={[styles.inviteBtn, inviting && { opacity: 0.6 }]}
+              onPress={handleInvite}
+              disabled={inviting}
+            >
+              {inviting ? (
+                <ActivityIndicator color=
+autoCorrect={false}
+          />
+          <TouchableOpacity
+            style={[styles.sortBtn, sortByStatus && styles.sortBtnActive]}
+            onPress={() => setSortByStatus((v) => !v)}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.sortBtnText, sortByStatus && styles.sortBtnTextActive]}>
+              {sortByStatus ? 'Par statut' : 'Par ajout'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size=
+color={colors.primary} />
+        </View>
+      ) : error && !account ? (
+        <ErrorState onRetry={load} />
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+        >
+          {/* Profil */}
+          <View style={styles.profileRow}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initial}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.name}>{name || t('account.title')}</Text>
+              <Text style={styles.email}>{email}</Text>
+            </View>
+          </View>
+
+          {/* Plan */}
+          {account && (
+            <View
+              style={[
+                styles.planCard,
+                planIsPaid && {
+                  borderWidth: 1.5,
+                  borderColor: planAccent + '88',
+                  overflow: 'hidden',
+                },
+              ]}
+            >
+              {planIsPaid && <Shimmer tint={planAccent + '55'} />}
+              <View style={styles.planHeader}>
+                <View>
+                  <Text style={styles.planLabel}>Offre active</Text>
+                  <Text style={[styles.planName, planIsPaid && { color: planAccent }]}>
+                    {account.plan.name}
+                    {planIsPaid ? ' ✨' : ''}
+                  </Text>
+                </View>
+                <Text style={[styles.planPrice, planIsPaid && { color: planAccent }]}>
+                  {account.plan.price_label}
+                </Text>
+              </View>
+
+              <Text style={styles.planUsage}>
+                {account.site_count} / {account.plan.site_limit} site
+                {account.plan.site_limit > 1 ? 's' : ''} surveillé
+                {account.site_count > 1 ? 's' : ''}
+              </Text>
+
+              {account.subscription?.period_end_fr && (
+                <View style={styles.subRow}>
+                  <Text style={styles.subLabel}>{t('account.nextPayment')}</Text>
+                  <Text style={styles.subVal}>{account.subscription.period_end_fr}</Text>
+                </View>
+              )}
+              {account.subscription?.card_last4 && (
+                <View style={styles.subRow}>
+                  <Text style={styles.subLabel}>{t('account.payment')}</Text>
+                  <Text style={styles.subVal}>
+                    {account.subscription.card_brand} ···{account.subscription.card_last4}
+                  </Text>
+                </View>
+              )}
+              {account.subscription?.pending_name && (
+                <View style={styles.subRow}>
+                  <Text style={styles.subLabel}>
+                    Prévu le {account.subscription.pending_date || '—'}
+                  </Text>
+                  <Text style={styles.subVal}>→ {account.subscription.pending_name}</Text>
+                </View>
+              )}
+
+              {/* Gestion d'abonnement existant uniquement (conformité App Store 3.1.1).
+                  Aucun lien d'achat n'est proposé aux comptes gratuits depuis l'app. */}
+              {account.plan.id !== 'free' && (
+                <TouchableOpacity style={styles.manageBtn} onPress={openManage}>
+                  <Text style={styles.manageBtnText}>Gérer mon abonnement sur le web ↗</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
+          {/* Fonctionnalités incluses */}
+          {account && account.plan.features.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Inclus dans votre offre</Text>
+              {account.plan.features.map((f) => (
+                <View key={f.key} style={styles.featureRow}>
+                  <Text style={styles.featureCheck}>✓</Text>
+                  <Text style={styles.featureLabel}>{f.label}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Apparence */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Apparence</Text>
+            <View style={styles.segment}>
+              {themeOptions.map((opt) => {
+                const active = mode === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    style={[styles.segmentItem, active && styles.segmentItemActive]}
+                    onPress={() => setMode(opt.value)}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Langue */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('account.language')}</Text>
+            <View style={styles.segment}>
+              {(['fr', 'en'] as const).map((l) => {
+                const active = lang === l;
+                return (
+                  <TouchableOpacity
+                    key={l}
+                    style={[styles.segmentItem, active && styles.segmentItemActive]}
+                    onPress={() => setLang(l)}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                      {l === 'fr' ? 'Français' : 'English'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Sécurité */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Sécurité</Text>
+            <View style={styles.lockRow}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={styles.lockTitle}>Verrouillage par Face ID / code</Text>
+                <Text style={styles.lockDesc}>
+                  Demande une authentification à chaque ouverture de l'app, pour protéger les
+                  données de vos clients.
+                </Text>
+              </View>
+              <Switch
+                value={lockEnabled}
+                onValueChange={handleToggleLock}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor=
+color={colors.primary} />
+        </View>
+      ) : error && sites.length === 0 ? (
+        <ErrorState onRetry={loadSites} />
+      ) : (
+        <FlatList
+          data={displayed}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={renderSite}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>{query ? 'Aucun résultat' : 'Aucun site'}</Text>
+              <Text style={styles.emptyText}>
+                {query
+                  ? 'Aucun site ne correspond à votre recherche.'
+                  : 'Ajoutez un site pour démarrer la surveillance.'}
+              </Text>
+            </View>
+          }
+        />
+      )}
+
+      <View style={styles.bottomBar}>
+        <TouchableOpacity style={styles.primaryBtn} onPress={() => setAddVisible(true)}>
+          <Text style={styles.primaryBtnText}>+ Ajouter un site</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* ── Modale détail (graphique + historique) ────────────────────── */}
+      <Modal
+        visible={detailSite !== null}
+        transparent
+        animationType=
+color={colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error && !team) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <ErrorState onRetry={load} />
+      </SafeAreaView>
+    );
+  }
+
+  // Mur d'upgrade pour les plans sans multi-utilisateurs
+  if (team && !team.can_invite) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Équipe</Text>
+        </View>
+        <View style={styles.wall}>
+          <Text style={styles.wallEmoji}>👥</Text>
+          <Text style={styles.wallTitle}>Gestion d'équipe</Text>
+          <Text style={styles.wallText}>
+            Invitez vos collaborateurs ou clients à consulter votre tableau de bord en lecture
+            seule. Disponible avec l'offre Business.
+          </Text>
+          <Text style={styles.wallHint}>
+            Gérez votre abonnement depuis l'onglet « Compte ».
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Équipe</Text>
+        <Text style={styles.subtitle}>Accès en lecture seule pour vos collaborateurs</Text>
+      </View>
+
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps=
+erreur réutilisable (au lieu d
+est dispo que sur iOS 13+.
+    AppleAuthentication.isAvailableAsync()
+      .then(setAppleAvailable)
+      .catch(() => setAppleAvailable(false));
+  }, []);
+
+  const handleSubmit = async () => {
+    if (!email.trim() || !password) {
+      Alert.alert(
+est pas chargée.
+ */
+export function useOnboarding() {
+  const [onboarded, setOnboarded] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    SecureStore.getItemAsync(KEY)
+      .then((v) => setOnboarded(v ===
+expo-blur est
+ * disponible dans le build courant. Si oui → vrai flou ; sinon → fond
+ * translucide (cas d
+fontWeight
+invitation a échoué.",
+maxLength={6}
+              value={twoFACode}
+              onChangeText={setTwoFACode}
+              editable={!twoFABusy}
+            />
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalCancel]}
+                onPress={() => setTwoFAMode(null)}
+                disabled={twoFABusy}
+              >
+                <Text style={styles.modalCancelText}>Annuler</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalConfirm, twoFABusy && { opacity: 0.6 }]}
+                onPress={confirm2FA}
+                disabled={twoFABusy}
+              >
+                {twoFABusy ? (
+                  <ActivityIndicator color=
+on quitte l
+onRequestClose={() => setAddVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Ajouter un site</Text>
+
+            <Text style={styles.label}>Adresse du site</Text>
+            <TextInput
+              style={styles.input}
+              placeholder=
+onRequestClose={() => setDetailSite(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxHeight: '88%' }]}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={styles.modalTitle}>{detailSite?.name || detailSite?.url}</Text>
+              <Text style={[styles.siteUrl, { marginBottom: 16 }]}>{detailSite?.url}</Text>
+
+              {detailLoading && !detailData ? (
+                <ActivityIndicator color={colors.primary} style={{ marginVertical: 30 }} />
+              ) : detailData ? (
+                <>
+                  <View style={styles.detailStats}>
+                    <DetailStat
+                      styles={styles}
+                      label=
+onRequestClose={() => setEditSite(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}
+        >
+          <View style={[styles.modalCard, { maxHeight: '88%' }]}>
+            <ScrollView keyboardShouldPersistTaps=
+onRequestClose={() => setTwoFAMode(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>
+              {twoFAMode === 'enable' ? 'Activer la 2FA' : 'Désactiver la 2FA'}
+            </Text>
+
+            {twoFAMode === 'enable' && (
+              <>
+                <Text style={styles.modalDesc}>
+                  1. Ajoutez ce compte dans votre app d'authentification :
+                </Text>
+                <View style={styles.secretBox}>
+                  <Text selectable style={styles.secretText}>
+                    {twoFASecret}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.copyBtn}
+                    onPress={copySecretKey}
+                  >
+                    <Text style={styles.copyBtnText}>Copier</Text>
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity
+                  style={styles.openAuthBtn}
+                  onPress={openAuthApp}
+                >
+                  <Text style={styles.openAuthText}>📱 Ouvrir mon app d'authentification</Text>
+                </TouchableOpacity>
+                <Text style={styles.modalDesc} style={{ marginTop: 8, fontSize: 12 }}>
+                  Si cela ne fonctionne pas, copiez la clé et ajoutez-la manuellement dans Google Authenticator, Microsoft Authenticator ou Authy.
+                </Text>
+                <Text style={styles.modalDesc}>2. Entrez le code à 6 chiffres généré :</Text>
+              </>
+            )}
+
+            {twoFAMode === 'disable' && (
+              <Text style={styles.modalDesc}>
+                Entrez un code de votre app d'authentification pour confirmer.
+              </Text>
+            )}
+
+            <TextInput
+              style={styles.codeInput}
+              placeholder=
+onglet actif (sauf pendant un drag).
+  useEffect(() => {
+    if (dragging.current) return;
+    Animated.spring(translateX, { toValue: state.index * tabWidth, ...SPRING }).start();
+  }, [state.index, tabWidth, translateX]);
+
+  // Convertit une position absolue (pageX) en { position pastille, index }.
+  const fromPageX = (pageX: number) => {
+    const tw = tabWidthRef.current;
+    const n = stateRef.current.routes.length;
+    if (tw <= 0) return { left: 0, index: 0 };
+    const localX = pageX - barLeftRef.current;
+    const left = Math.max(0, Math.min(localX - tw / 2, (n - 1) * tw));
+    return { left, index: Math.round(left / tw) };
+  };
+
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        dragging.current = true;
+        const { left, index } = fromPageX(evt.nativeEvent.pageX);
+        translateX.stopAnimation();
+        translateX.setValue(left);
+        setDragIndex(index);
+      },
+      onPanResponderMove: (_evt, gs) => {
+        const { left, index } = fromPageX(gs.moveX);
+        translateX.setValue(left);
+        setDragIndex(index);
+      },
+      onPanResponderRelease: (evt, gs) => {
+        const { index } = fromPageX(gs.moveX || evt.nativeEvent.pageX);
+        dragging.current = false;
+        setDragIndex(null);
+        const route = stateRef.current.routes[index];
+        if (route && index !== stateRef.current.index) {
+          hapticSelection();
+          navRef.current.navigate(route.name);
+        } else {
+          Animated.spring(translateX, {
+            toValue: index * tabWidthRef.current,
+            ...SPRING,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        dragging.current = false;
+        setDragIndex(null);
+      },
+    })
+  ).current;
+
+  const activeIndex = dragIndex ?? state.index;
+
+  return (
+    <View style={[styles.wrap, { paddingBottom: insets.bottom ? insets.bottom : 14 }]}>
+      <View
+        style={[
+          styles.barShadow,
+          {
+            shadowColor: scheme ===
+onglet devient actif (focus) ;
+ *  - puis recharge à intervalle régulier tant qu
+onglet « Sites » pour démarrer la surveillance.
+            </Text>
+          </View>
+        ) : (
+          <FadeInView>
+            {/* Bannière de santé */}
+            <View style={[styles.healthBanner, { borderLeftColor: healthColor }]}>
+              <View style={[styles.healthScore, { borderColor: healthColor }]}>
+                <Text style={[styles.healthPct, { color: healthColor }]}>
+                  {animatedScore}%
+                </Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.healthLabel}>
+                  {o.health_score === 100
+                    ?
+placeholderTextColor={colors.textMuted}
+                autoCapitalize=
+placeholderTextColor={colors.textMuted}
+                value={editName}
+                onChangeText={setEditName}
+                editable={!saving}
+              />
+
+              <Text style={styles.label}>Adresse du site</Text>
+              <TextInput
+                style={styles.input}
+                placeholder=
+placeholderTextColor={colors.textMuted}
+              autoCapitalize=
+placeholderTextColor={colors.textMuted}
+              keyboardType=
+placeholderTextColor={colors.textMuted}
+              value={newName}
+              onChangeText={setNewName}
+              editable={!submitting}
+            />
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalCancel]}
+                onPress={() => setAddVisible(false)}
+                disabled={submitting}
+              >
+                <Text style={styles.modalCancelText}>Annuler</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalConfirm, submitting && { opacity: 0.6 }]}
+                onPress={handleAddSite}
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <ActivityIndicator color=
+placeholderTextColor={colors.textMuted}
+            value={query}
+            onChangeText={setQuery}
+            autoCapitalize=
+rgba(0,0,0,0.6)
+rgba(239,68,68,0.12)
+rgba(239,68,68,0.3)
+rgba(255,255,255,0.35)
+rgba(255,255,255,0.94)
+rgba(30,41,59,0.94)
+sbz.onboarded
+showsVerticalScrollIndicator={false}>
+              <Text style={styles.modalTitle}>Réglages du site</Text>
+
+              <Text style={styles.label}>Nom du site (facultatif)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder=
+tab.account
+tab.overview
+tab.reports
+tab.sites
+tab.team
+une animation d
+utilisateur a déjà vu l
+value={detailData.uptime_24h !== null ? `${detailData.uptime_24h}%` : '—'}
+                    />
+                    <DetailStat
+                      styles={styles}
+                      label=
+value={detailData.uptime_7d !== null ? `${detailData.uptime_7d}%` : '—'}
+                    />
+                    <DetailStat
+                      styles={styles}
+                      label=
+value={editAlerts.domain}
+                      onChange={(v) => setEditAlerts((a) => ({ ...a, domain: v }))}
+                    />
+                    <TouchableOpacity
+                      style={[styles.savePrefsBtn, savingAlerts && { opacity: 0.6 }]}
+                      onPress={() => saveAlerts(m.id)}
+                      disabled={savingAlerts}
+                    >
+                      {savingAlerts ? (
+                        <ActivityIndicator color=
+value={editAlerts.offline}
+                      onChange={(v) => setEditAlerts((a) => ({ ...a, offline: v }))}
+                    />
+                    <AlertToggle
+                      styles={styles}
+                      colors={colors}
+                      label=
+value={editAlerts.online}
+                      onChange={(v) => setEditAlerts((a) => ({ ...a, online: v }))}
+                    />
+                    <AlertToggle
+                      styles={styles}
+                      colors={colors}
+                      label=
+value={editAlerts.ssl}
+                      onChange={(v) => setEditAlerts((a) => ({ ...a, ssl: v }))}
+                    />
+                    <AlertToggle
+                      styles={styles}
+                      colors={colors}
+                      label=
+value={editUrl}
+                onChangeText={setEditUrl}
+                editable={!saving}
+              />
+
+              <Text style={styles.label}>Fréquence de vérification</Text>
+              <View style={styles.intervalGrid}>
+                {INTERVALS.map((val) => {
+                  const locked = isFree && val !== 30;
+                  const active = editInterval === val;
+                  return (
+                    <TouchableOpacity
+                      key={val}
+                      style={[
+                        styles.intervalChip,
+                        active && styles.intervalChipActive,
+                        locked && styles.intervalChipLocked,
+                      ]}
+                      disabled={locked || saving}
+                      onPress={() => setEditInterval(val)}
+                    >
+                      <Text
+                        style={[
+                          styles.intervalChipText,
+                          active && styles.intervalChipTextActive,
+                        ]}
+                      >
+                        {val} min{locked ? ' 🔒' : ''}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {isFree && (
+                <Text style={styles.hintUpgrade}>
+                  Les intervalles courts (1 à 15 min) sont réservés aux offres Pro et Business.
+                </Text>
+              )}
+
+              <View style={styles.maintenanceRow}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={styles.maintenanceTitle}>Mode maintenance</Text>
+                  <Text style={styles.maintenanceDesc}>
+                    Suspend les vérifications et alertes pour ce site.
+                  </Text>
+                </View>
+                <Switch
+                  value={editMaintenance}
+                  onValueChange={setEditMaintenance}
+                  disabled={saving}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor=
+value={item.avg_response_ms !== null ? `${item.avg_response_ms} ms` : '—'}
+          />
+        </View>
+        {item.maintenance_mode && (
+          <Text style={styles.maintenanceTag}>🛠 Mode maintenance actif</Text>
+        )}
+      </PressableScale>
+      </FadeInView>
+    );
+  };
+
+  const displayed = sites
+    .filter((s) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return true;
+      return (s.name || '').toLowerCase().includes(q) || s.url.toLowerCase().includes(q);
+    })
+    .sort((a, b) =>
+      sortByStatus ? (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3) : 0
+    );
+
+  // Réordonnancement manuel possible seulement en mode « Par ajout » sans recherche.
+  const canReorder = !sortByStatus && query.trim() === '';
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Mes sites</Text>
+        <Text style={styles.subtitle}>{sites.length} site(s) surveillé(s)</Text>
+      </View>
+
+      {sites.length > 0 && (
+        <View style={styles.filterBar}>
+          <TextInput
+            style={styles.search}
+            placeholder=
+value={item.last_checked_at || '—'} />
+          <Metric
+            styles={styles}
+            colors={colors}
+            label=
+value={item.uptime_pct !== null ? `${item.uptime_pct}%` : '—'}
+            highlight={item.uptime_pct === 100}
+          />
+          <Metric
+            styles={styles}
+            colors={colors}
+            label=
+value={newUrl}
+              onChangeText={setNewUrl}
+              editable={!submitting}
+            />
+
+            <Text style={styles.label}>Nom (optionnel)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder=
+}
+                        </Text>
+                        <Text style={styles.incidentTime}>{inc.time_ago}</Text>
+                      </View>
+                    ))
+                  )}
+                </View>
+              </FadeInView>
+            ))
+          )}
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+}
+
+function Chip({
+  styles,
+  label,
+  active,
+  onPress,
+}: {
+  styles: ReturnType<typeof makeStyles>;
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.chip, active && styles.chipActive]}
+      onPress={onPress}
+      activeOpacity={0.85}
+    >
+      <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function Stat({
+  styles,
+  label,
+  value,
+}: {
+  styles: ReturnType<typeof makeStyles>;
+  label: string;
+  value: string;
+}) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statVal}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+const makeStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bg },
+    center: { flex: 1, justifyContent:
+}
+                  vérification{o.checks_today > 1 ?
+}
+                </Text>
+                <Text style={styles.healthSub}>
+                  {o.total_sites} site{o.total_sites > 1 ?
+}
+        </Text>
+        <Text style={styles.subtitle}>Votre surveillance en un coup d
+} />
+                    <Stat styles={styles} label="Max." value={r.rt_max ? `${r.rt_max} ms` :
+} />
+                    <Stat styles={styles} label="Min." value={r.rt_min ? `${r.rt_min} ms` :
+} aujourd
+} · {o.checks_today}{
+},
+        {
+          text:
+},
+      { text:
+},
+    actions: { marginTop: 40 },
+    primaryBtn: {
+      backgroundColor: colors.primary,
+      paddingVertical: 16,
+      borderRadius: 14,
+      alignItems:
+},
+    body: { flex: 1 },
+    stepInner: { flex: 1, paddingHorizontal: 28, justifyContent:
+},
+    chipsRow: { gap: 8, paddingTop: 10, paddingRight: 8 },
+    exportBtn: {
+      marginTop: 12,
+      alignSelf:
+},
+    header: {
+      paddingHorizontal: 16,
+      paddingTop: 14,
+      paddingBottom: 10,
+    },
+    title: { fontSize: 24, fontWeight:
+},
+    iconWrap: {
+      width: 104,
+      height: 104,
+      borderRadius: 52,
+      backgroundColor: colors.primary +
+},
+    scroll: { padding: 16, paddingBottom: 32 },
+    empty: {
+      fontSize: 14,
+      color: colors.textFaint,
+      textAlign:
+},
+    secondaryBtn: { paddingVertical: 16, alignItems:
+},
+    segmentItemActive: { backgroundColor: colors.primary },
+    segmentText: { color: colors.textSoft, fontWeight:
+},
+    uptimeLabel: {
+      fontSize: 11,
+      color: colors.textFaint,
+      fontWeight:
+},
+  appleBtn: { width:
+},
+  barShadow: {
+    borderRadius: 30,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  bar: {
+    flexDirection:
+},
+  divider: { flexDirection:
+},
+  footer: { marginTop: 24, alignItems:
+},
+  footerText: { color: colors.textFaint, fontSize: 14 },
+  footerLink: { color: colors.primary, fontWeight:
+},
+  item: { alignItems:
+},
+  label: { fontSize: 10, fontWeight:
+},
+  logo: { fontSize: 30, fontWeight:
+},
+  logoText: { fontSize: 32, fontWeight:
+},
+  oauthTextApple: { color:
+}]} />
+            </Animated.View>
+          )}
+
+          {state.routes.map((route, index) => {
+            const focused = activeIndex === index;
+            const cfg =
+              TABS[route.name] ??
+              ({ on:
+}}
+            >
+              <Text style={{ color: colors.textFaint, fontWeight:
+}}>
+      <Animated.View style={{ transform: [{ translateY }] }}>
+        {DIGITS.map((n) => (
+          <Text
+            key={n}
+            style={{
+              height,
+              lineHeight: height,
+              fontSize,
+              color,
+              fontWeight,
+              textAlign:
+}}>Annuler</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container} edges={[
+à `target` (effet compteur). */
+function useCountUp(target: number, duration = 900): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    const anim = new Animated.Value(0);
+    const id = anim.addListener((s) => setValue(Math.round(s.value)));
+    Animated.timing(anim, { toValue: target, duration, useNativeDriver: false }).start();
+    return () => {
+      anim.removeListener(id);
+      anim.stopAnimation();
+    };
+  }, [target, duration]);
+  return value;
+}
+
+export default function OverviewScreen() {
+  const { user } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const [data, setData] = useState<Overview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [error, setError] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const o = await api.getOverview();
+      setData(o);
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useAutoRefresh(load);
+
+  const firstName = (user?.name ||
+à sa valeur (effet odomètre).
+ */
+function RollingDigit({
+  digit,
+  height,
+  fontSize,
+  color,
+  fontWeight,
+}: {
+  digit: number;
+  height: number;
+  fontSize: number;
+  color: string;
+  fontWeight: TextStyle[
+écran noir pendant les phases de chargement.
+ */
+export default function LoadingScreen() {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
+      <Text style={styles.logo}>
+        <Text style={{ color: colors.text }}>Secure</Text>
+        <Text style={{ color: colors.primary }}>Bzh</Text>
+      </Text>
+      <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, justifyContent:

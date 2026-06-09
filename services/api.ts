@@ -53,6 +53,13 @@ export type Overview = {
   recent_activity: ActivityEvent[];
 };
 
+export type MemberAlerts = {
+  offline: boolean;
+  online: boolean;
+  ssl: boolean;
+  domain: boolean;
+};
+
 export type TeamMember = {
   id: number;
   email: string;
@@ -61,6 +68,7 @@ export type TeamMember = {
   accepted: boolean;
   joined_ago: string | null;
   invite_link: string;
+  alerts: MemberAlerts;
 };
 
 export type Team = {
@@ -68,10 +76,33 @@ export type Team = {
   members: TeamMember[];
 };
 
+export type ReportIncident = {
+  checked_at: string;
+  time_ago: string;
+  http_code: number | null;
+  error: string | null;
+};
+
+export type ReportSite = {
+  id: number;
+  name: string | null;
+  url: string;
+  status: 'online' | 'offline' | 'unknown';
+  uptime_pct: number | null;
+  rt_avg: number;
+  rt_min: number;
+  rt_max: number;
+  incidents: ReportIncident[];
+  incident_count: number;
+  total_checks: number;
+};
+
+export type ReportPeriod = 7 | 30 | 90;
+
 export type PlanFeature = { key: string; label: string; description: string };
 
 export type Account = {
-  user: { id: number; email: string; name: string; avatar_url: string | null };
+  user: { id: number; email: string; name: string; avatar_url: string | null; totp_enabled: boolean };
   plan: {
     id: string;
     name: string;
@@ -89,6 +120,7 @@ export type Account = {
     pending_date: string | null;
   } | null;
   manage_url: string;
+  status_url: string;
 };
 
 /** Erreur métier portant le code HTTP et le message renvoyé par l'API. */
@@ -147,6 +179,9 @@ async function request<T = any>(path: string, opts: RequestOptions = {}): Promis
     'X-Requested-With': 'XMLHttpRequest',
   };
   if (session) {
+    // En-tête dédié : fiable sur React Native iOS, où le `Cookie` posé
+    // manuellement peut être ignoré au profit du cookie-store natif.
+    headers['X-Session-Id'] = session;
     headers['Cookie'] = `sbz_session=${session}`;
   }
 
@@ -202,16 +237,48 @@ export type LoginResult = {
   session: string;
 };
 
-export async function login(email: string, password: string): Promise<LoginResult> {
-  const data = await request<LoginResult & { error?: string }>('/auth-email.php', {
-    method: 'POST',
-    form: { action: 'login', email, password },
-  });
+export async function login(
+  email: string,
+  password: string
+): Promise<LoginResult & { requires_2fa?: boolean }> {
+  const data = await request<LoginResult & { error?: string; requires_2fa?: boolean }>(
+    '/auth-email.php',
+    {
+      method: 'POST',
+      form: { action: 'login', email, password },
+    }
+  );
 
+  // En 2FA, pas de session renvoyée ici : on attend le code (verify2FA).
   if (data?.session) await setSession(data.session);
   if (data?.csrf) await setCsrf(data.csrf);
 
   return data;
+}
+
+/** Étape 2 de la connexion : valide le code TOTP et finalise la session. */
+export async function verify2FA(code: string): Promise<LoginResult> {
+  const data = await request<LoginResult & { error?: string }>('/2fa-verify.php', {
+    method: 'POST',
+    form: { code },
+  });
+  if (data?.session) await setSession(data.session);
+  if (data?.csrf) await setCsrf(data.csrf);
+  return data;
+}
+
+// ── 2FA (gestion) ────────────────────────────────────────────────────────────
+
+export async function setup2FA(): Promise<{ secret: string; otpauth_uri: string }> {
+  return request('/2fa-setup.php', { method: 'POST', withCsrf: true });
+}
+
+export async function enable2FA(code: string): Promise<any> {
+  return request('/2fa-enable.php', { method: 'POST', form: { code }, withCsrf: true });
+}
+
+export async function disable2FA(code: string): Promise<any> {
+  return request('/2fa-disable.php', { method: 'POST', form: { code }, withCsrf: true });
 }
 
 /** Inscription : renvoie pending_verification (email de confirmation envoyé). */
@@ -232,6 +299,30 @@ export async function register(
 }
 
 /**
+ * Connexion native « Sign in with Apple » : envoie l'identity token obtenu via
+ * la feuille iOS, enregistre la session/CSRF renvoyés. Aucun navigateur.
+ */
+export async function loginApple(
+  identityToken: string,
+  fullName?: string,
+  email?: string
+): Promise<LoginResult> {
+  const data = await request<LoginResult & { error?: string }>('/auth-apple.php', {
+    method: 'POST',
+    form: {
+      identity_token: identityToken,
+      full_name: fullName,
+      email,
+    },
+  });
+
+  if (data?.session) await setSession(data.session);
+  if (data?.csrf) await setCsrf(data.csrf);
+
+  return data;
+}
+
+/**
  * Finalise une connexion OAuth (Google/Apple) : enregistre la session et le
  * token CSRF renvoyés par le callback web, puis charge le profil utilisateur.
  */
@@ -247,6 +338,41 @@ export async function me(): Promise<{ user: User; csrf: string }> {
   const data = await request<{ user: User; csrf: string }>('/me.php');
   if (data?.csrf) await setCsrf(data.csrf);
   return data;
+}
+
+/** Export RGPD : récupère toutes les données personnelles de l'utilisateur. */
+export async function exportData(): Promise<any> {
+  return request('/export-data.php');
+}
+
+// ── Sécurité ─────────────────────────────────────────────────────────────────
+
+export type AuditEntry = {
+  action: string;
+  label: string;
+  ip: string | null;
+  time_ago: string;
+};
+
+/** Déconnecte tous les autres appareils (l'appareil courant reste connecté). */
+export async function revokeSessions(): Promise<any> {
+  return request('/revoke-sessions.php', { method: 'POST', withCsrf: true });
+}
+
+/** Récupère le journal d'activité du compte. */
+export async function getAuditLog(): Promise<AuditEntry[]> {
+  const data = await request<{ entries: AuditEntry[] }>('/get-audit-log.php');
+  return data.entries || [];
+}
+
+/** Supprime définitivement le compte (exigence App Store). */
+export async function deleteAccount(): Promise<void> {
+  try {
+    await request('/delete-account.php', { method: 'POST', withCsrf: true });
+  } finally {
+    await setSession(null);
+    await setCsrf(null);
+  }
 }
 
 export async function logout(): Promise<void> {
@@ -273,6 +399,31 @@ export async function addSite(url: string, name: string): Promise<any> {
     form: { url, name },
     withCsrf: true,
   });
+}
+
+export type SiteCheck = {
+  status: 'online' | 'offline' | 'unknown';
+  response_time_ms: number | null;
+  http_code: number | null;
+  checked_at: string;
+  time_ago: string;
+};
+
+export type SiteDetail = {
+  id: number;
+  name: string | null;
+  url: string;
+  status: 'online' | 'offline' | 'unknown';
+  check_interval: number;
+  last_checked_at: string | null;
+  uptime_24h: number | null;
+  uptime_7d: number | null;
+  avg_response_ms: number;
+  history: SiteCheck[];
+};
+
+export async function getSiteDetail(siteId: number): Promise<SiteDetail> {
+  return request<SiteDetail>(`/get-site-detail.php?site_id=${siteId}`);
 }
 
 export async function deleteSite(siteId: number): Promise<any> {
@@ -329,6 +480,41 @@ export async function revokeMember(memberId: number): Promise<any> {
     form: { member_id: memberId },
     withCsrf: true,
   });
+}
+
+/** Met à jour les types d'alertes reçus par un membre (présence = activé). */
+export async function updateMemberAlerts(
+  memberId: number,
+  alerts: { offline: boolean; online: boolean; ssl: boolean; domain: boolean }
+): Promise<any> {
+  return request('/update-member-alerts.php', {
+    method: 'POST',
+    form: {
+      member_id: memberId,
+      ...(alerts.offline ? { alert_offline: 1 } : {}),
+      ...(alerts.online ? { alert_online: 1 } : {}),
+      ...(alerts.ssl ? { alert_ssl: 1 } : {}),
+      ...(alerts.domain ? { alert_domain: 1 } : {}),
+    },
+    withCsrf: true,
+  });
+}
+
+// ── Réordonnancement des sites ───────────────────────────────────────────────
+
+export async function reorderSites(orderedIds: number[]): Promise<any> {
+  return request('/reorder-sites.php', {
+    method: 'POST',
+    form: { site_ids: JSON.stringify(orderedIds) },
+    withCsrf: true,
+  });
+}
+
+// ── Rapports (Business) ──────────────────────────────────────────────────────
+
+export async function getReports(period: ReportPeriod = 30): Promise<ReportSite[]> {
+  const data = await request<{ reports: ReportSite[] }>(`/get-reports.php?period=${period}`);
+  return data.reports || [];
 }
 
 // ── Compte / abonnement ──────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -14,10 +14,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+
 import * as api from '../services/api';
-import { registerForPushNotifications } from '../services/notifications';
-import { COLORS, API_ORIGIN } from '../config';
+import { ThemeColors, API_ORIGIN } from '../config';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -25,13 +27,26 @@ type Mode = 'login' | 'register';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
+  const { colors, scheme } = useTheme();
+  
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [loading, setLoading] = useState(false);
+  const [appleAvailable, setAppleAvailable] = useState(false);
+  const [twoFA, setTwoFA] = useState(false);
+  const [code, setCode] = useState('');
 
   const isLogin = mode === 'login';
+
+  useEffect(() => {
+    // « Se connecter avec Apple » natif n'est dispo que sur iOS 13+.
+    AppleAuthentication.isAvailableAsync()
+      .then(setAppleAvailable)
+      .catch(() => setAppleAvailable(false));
+  }, []);
 
   const handleSubmit = async () => {
     if (!email.trim() || !password) {
@@ -47,9 +62,12 @@ export default function LoginScreen() {
     try {
       if (isLogin) {
         const result = await api.login(email.trim(), password);
-        signIn(result.user);
-        // Enregistrer le token push en arrière-plan (ne bloque pas la connexion).
-        registerForPushNotifications();
+        if (result.requires_2fa) {
+          setCode('');
+          setTwoFA(true); // étape de vérification du code
+        } else {
+          signIn(result.user);
+        }
       } else {
         const result = await api.register(email.trim(), password, passwordConfirm);
         if (result.pending_verification) {
@@ -70,6 +88,58 @@ export default function LoginScreen() {
         );
       } else {
         Alert.alert('Erreur', e?.message || 'Une erreur est survenue. Réessayez.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerify2FA = async () => {
+    if (code.trim().length < 6) {
+      Alert.alert('Entrez le code à 6 chiffres.', 'Entrez le code à 6 chiffres de votre application d\'authentification.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const result = await api.verify2FA(code.trim());
+      signIn(result.user);
+    } catch (e: any) {
+      Alert.alert('Code incorrect', e?.message || 'Vérifiez le code et réessayez.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Connexion Apple NATIVE (feuille iOS, sans navigateur).
+  const handleAppleNative = async () => {
+    setLoading(true);
+    try {
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+
+      if (!credential.identityToken) {
+        Alert.alert('Déconnexion', "La connexion Apple n'a pas pu être finalisée.");
+        return;
+      }
+
+      const fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
+        .filter(Boolean)
+        .join(' ');
+
+      const result = await api.loginApple(
+        credential.identityToken,
+        fullName || undefined,
+        credential.email || undefined
+      );
+      signIn(result.user);
+    } catch (e: any) {
+      // L'utilisateur a annulé la feuille : on ne montre pas d'erreur.
+      if (e?.code !== 'ERR_REQUEST_CANCELED' && e?.code !== 'ERR_CANCELED') {
+        Alert.alert('Erreur', e?.message || 'Connexion Apple échouée.');
       }
     } finally {
       setLoading(false);
@@ -98,9 +168,8 @@ export default function LoginScreen() {
         if (session && csrf) {
           const user = await api.completeOAuth(session, csrf);
           signIn(user);
-          registerForPushNotifications();
         } else {
-          Alert.alert('Connexion', "La connexion n'a pas pu être finalisée.");
+          Alert.alert('Déconnexion', "La connexion n'a pas pu être finalisée.");
         }
       }
       // result.type === 'cancel' / 'dismiss' : l'utilisateur a fermé, on ne fait rien.
@@ -110,6 +179,56 @@ export default function LoginScreen() {
       setLoading(false);
     }
   };
+
+  if (twoFA) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+            <View style={styles.logoContainer}>
+              <Text style={styles.logoText}>
+                Secure<Text style={styles.logoHighlight}>Bzh</Text>
+              </Text>
+            </View>
+            <Text style={[styles.subtitle, { fontSize: 20, fontWeight: '800', color: colors.text, marginBottom: 6 }]}>
+              {'Vérification en deux étapes'}
+            </Text>
+            <Text style={styles.subtitle}>{"Entrez le code à 6 chiffres affiché dans votre application d'authentification."}</Text>
+            <TextInput
+              style={[styles.input, { textAlign: 'center', letterSpacing: 8, fontSize: 24 }]}
+              placeholder="000000"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+              maxLength={6}
+              value={code}
+              onChangeText={setCode}
+              autoFocus
+              editable={!loading}
+            />
+            <TouchableOpacity
+              style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleVerify2FA}
+              disabled={loading}
+            >
+              {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>{'Vérifier'}</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                setTwoFA(false);
+                setCode('');
+              }}
+              style={{ marginTop: 16, alignItems: 'center' }}
+            >
+              <Text style={{ color: colors.textFaint, fontWeight: '600' }}>Annuler</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
@@ -125,15 +244,15 @@ export default function LoginScreen() {
             <Text style={styles.logoText}>
               Secure<Text style={styles.logoHighlight}>Bzh</Text>
             </Text>
-            <Text style={styles.subtitle}>Surveillance de sites en temps réel</Text>
+            <Text style={styles.subtitle}>{'Surveillance de sites en temps réel'}</Text>
           </View>
 
           <View style={styles.form}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>{'Email'}</Text>
             <TextInput
               style={styles.input}
               placeholder="vous@exemple.fr"
-              placeholderTextColor={COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
@@ -142,11 +261,11 @@ export default function LoginScreen() {
               editable={!loading}
             />
 
-            <Text style={styles.label}>Mot de passe</Text>
+            <Text style={styles.label}>{'Mot de passe'}</Text>
             <TextInput
               style={styles.input}
               placeholder="••••••••"
-              placeholderTextColor={COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               secureTextEntry
               value={password}
               onChangeText={setPassword}
@@ -155,11 +274,11 @@ export default function LoginScreen() {
 
             {!isLogin && (
               <>
-                <Text style={styles.label}>Confirmer le mot de passe</Text>
+                <Text style={styles.label}>{'Confirmer le mot de passe'}</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="••••••••"
-                  placeholderTextColor={COLORS.textMuted}
+                  placeholderTextColor={colors.textMuted}
                   secureTextEntry
                   value={passwordConfirm}
                   onChangeText={setPasswordConfirm}
@@ -178,7 +297,7 @@ export default function LoginScreen() {
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <Text style={styles.buttonText}>
-                  {isLogin ? 'Se connecter' : "S'inscrire"}
+                  {isLogin ? 'Se connecter' : 'Créer un compte'}
                 </Text>
               )}
             </TouchableOpacity>
@@ -186,7 +305,7 @@ export default function LoginScreen() {
 
           <View style={styles.divider}>
             <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>ou</Text>
+            <Text style={styles.dividerText}>{'ou'}</Text>
             <View style={styles.dividerLine} />
           </View>
 
@@ -197,18 +316,22 @@ export default function LoginScreen() {
             activeOpacity={0.85}
           >
             <Text style={styles.oauthIcon}>G</Text>
-            <Text style={styles.oauthText}>Continuer avec Google</Text>
+            <Text style={styles.oauthText}>{'Continuer avec Google'}</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.oauthBtn, styles.oauthBtnApple, loading && styles.buttonDisabled]}
-            onPress={() => handleOAuth('apple')}
-            disabled={loading}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.oauthIcon, styles.oauthIconApple]}></Text>
-            <Text style={[styles.oauthText, styles.oauthTextApple]}>Continuer avec Apple</Text>
-          </TouchableOpacity>
+          {appleAvailable && (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+              buttonStyle={
+                scheme === 'light'
+                  ? AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+                  : AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+              }
+              cornerRadius={12}
+              style={styles.appleBtn}
+              onPress={handleAppleNative}
+            />
+          )}
 
           <View style={styles.footer}>
             <Text style={styles.footerText}>
@@ -217,7 +340,7 @@ export default function LoginScreen() {
                 style={styles.footerLink}
                 onPress={() => !loading && setMode(isLogin ? 'register' : 'login')}
               >
-                {isLogin ? "S'inscrire" : 'Se connecter'}
+                {isLogin ? 'Créer un compte' : 'Se connecter'}
               </Text>
             </Text>
           </View>
@@ -227,34 +350,34 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   logoContainer: { marginBottom: 40, alignItems: 'center' },
-  logoText: { fontSize: 32, fontWeight: '800', color: COLORS.text },
-  logoHighlight: { color: COLORS.primary },
-  subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 8 },
+  logoText: { fontSize: 32, fontWeight: '800', color: colors.text },
+  logoHighlight: { color: colors.primary },
+  subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 8 },
   form: { marginBottom: 16 },
   label: {
     fontSize: 13,
-    color: COLORS.textSoft,
+    color: colors.textSoft,
     fontWeight: '600',
     marginBottom: 6,
     marginLeft: 2,
   },
   input: {
-    backgroundColor: COLORS.card,
+    backgroundColor: colors.card,
     borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 13,
-    color: COLORS.text,
+    color: colors.text,
     marginBottom: 16,
     fontSize: 16,
   },
   button: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: colors.primary,
     paddingVertical: 15,
     borderRadius: 12,
     alignItems: 'center',
@@ -264,30 +387,31 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.6 },
   buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   divider: { flexDirection: 'row', alignItems: 'center', marginVertical: 20 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
-  dividerText: { color: COLORS.textFaint, paddingHorizontal: 14, fontSize: 13 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
+  dividerText: { color: colors.textFaint, paddingHorizontal: 14, fontSize: 13 },
   oauthBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.card,
+    backgroundColor: colors.card,
     borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 12,
     paddingVertical: 14,
     marginBottom: 12,
   },
   oauthBtnApple: { backgroundColor: '#000000', borderColor: '#000000' },
+  appleBtn: { width: '100%', height: 50, marginBottom: 12 },
   oauthIcon: {
-    color: COLORS.text,
+    color: colors.text,
     fontSize: 17,
     fontWeight: '800',
     marginRight: 10,
   },
   oauthIconApple: { color: '#FFFFFF', fontSize: 18, marginRight: 8 },
-  oauthText: { color: COLORS.textSoft, fontSize: 15, fontWeight: '600' },
+  oauthText: { color: colors.textSoft, fontSize: 15, fontWeight: '600' },
   oauthTextApple: { color: '#FFFFFF' },
   footer: { marginTop: 24, alignItems: 'center' },
-  footerText: { color: COLORS.textFaint, fontSize: 14 },
-  footerLink: { color: COLORS.primary, fontWeight: '700' },
+  footerText: { color: colors.textFaint, fontSize: 14 },
+  footerLink: { color: colors.primary, fontWeight: '700' },
 });

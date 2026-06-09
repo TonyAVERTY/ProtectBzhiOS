@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import * as api from '../services/api';
 import type { User } from '../services/api';
+import { registerForPushNotifications } from '../services/notifications';
 
 type AuthContextValue = {
   user: User | null;
@@ -42,6 +43,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(false);
     })();
   }, [refresh]);
+
+  // Enregistrer le token push dès qu'un utilisateur est authentifié (login OU
+  // session restaurée). Centralisé ici pour garantir une session valide au
+  // moment de l'appel — évite la course du fire-and-forget post-login.
+  useEffect(() => {
+    if (user) {
+      registerForPushNotifications();
+    }
+  }, [user?.id]);
 
   const signIn = useCallback((u: User) => {
     setUser(u);

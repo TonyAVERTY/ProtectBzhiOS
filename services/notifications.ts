@@ -38,7 +38,13 @@ function getProjectId(): string | undefined {
  * Retourne le token, ou null si indisponible (simulateur, permission refusée,
  * projectId manquant…). Ne lève jamais : l'app continue de fonctionner sans push.
  */
-export async function registerForPushNotifications(): Promise<string | null> {
+export async function registerForPushNotifications(
+  opts?: { promptIfNeeded?: boolean }
+): Promise<string | null> {
+  // Par défaut, on NE demande PAS la permission (pour ne pas afficher la popup
+  // système sans contexte). On enregistre seulement le token si la permission
+  // est déjà accordée. L'onboarding appelle avec promptIfNeeded:true.
+  const promptIfNeeded = opts?.promptIfNeeded ?? false;
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
@@ -57,6 +63,10 @@ export async function registerForPushNotifications(): Promise<string | null> {
     const { status: existing } = await Notifications.getPermissionsAsync();
     let status = existing;
     if (existing !== 'granted') {
+      if (!promptIfNeeded) {
+        // Permission pas encore accordée et on ne doit pas demander maintenant.
+        return null;
+      }
       const req = await Notifications.requestPermissionsAsync();
       status = req.status;
     }
@@ -88,6 +98,18 @@ export async function registerForPushNotifications(): Promise<string | null> {
   }
 }
 
+/** Retourne le statut courant de la permission notifications. */
+export async function getNotificationStatus(): Promise<'granted' | 'denied' | 'undetermined'> {
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status === 'granted') return 'granted';
+    if (status === 'denied') return 'denied';
+    return 'undetermined';
+  } catch {
+    return 'undetermined';
+  }
+}
+
 /** Branche les écouteurs de notifications. Retourne une fonction de nettoyage. */
 export function addNotificationListeners(
   onResponse?: (data: any) => void
@@ -110,8 +132,8 @@ export async function sendLocalTestNotification(): Promise<void> {
   }
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: '🔔 Test SecureBzh',
-      body: 'Les notifications fonctionnent sur cet appareil.',
+      title: 'SecureBzh.',
+      body: '🔔 Ceci est une notification de test. Tout fonctionne sur cet appareil.',
       data: { type: 'test' },
     },
     trigger: null, // immédiat

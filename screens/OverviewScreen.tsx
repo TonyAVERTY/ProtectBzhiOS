@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,12 +6,21 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import AnimatedCubeScreen from '../components/AnimatedCubeScreen';
 import * as api from '../services/api';
 import type { Overview } from '../services/api';
-import { COLORS } from '../config';
+import { ThemeColors } from '../config';
+import FadeInView from '../components/FadeInView';
+import PulseDot from '../components/PulseDot';
+import RollingNumber from '../components/RollingNumber';
+import Shimmer from '../components/Shimmer';
+import { useAutoRefresh } from '../hooks/useAutoRefresh';
+import ErrorState from '../components/ErrorState';
 
 const PLAN_NAMES: Record<string, string> = {
   free: 'Gratuit',
@@ -26,39 +35,69 @@ function greeting(): string {
   return 'Bonsoir';
 }
 
+/** Anime un nombre de 0 jusqu'à `target` (effet compteur). */
+function useCountUp(target: number, duration = 900): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    const anim = new Animated.Value(0);
+    const id = anim.addListener((s) => setValue(Math.round(s.value)));
+    Animated.timing(anim, { toValue: target, duration, useNativeDriver: false }).start();
+    return () => {
+      anim.removeListener(id);
+      anim.stopAnimation();
+    };
+  }, [target, duration]);
+  return value;
+}
+
 export default function OverviewScreen() {
   const { user } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const o = await api.getOverview();
       setData(o);
+      setError(false);
     } catch {
-      // Erreur silencieuse : on garde l'écran précédent.
+      setError(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => {
-    load();
-    const interval = setInterval(load, 30000);
-    return () => clearInterval(interval);
-  }, [load]);
+  useAutoRefresh(load);
 
   const firstName = (user?.name || '').trim().split(' ')[0] || '';
   const planName = PLAN_NAMES[user?.plan || 'free'] || 'Gratuit';
+  const animatedScore = useCountUp(data?.health_score ?? 0);
+  const cOnline = useCountUp(data?.online ?? 0, 700);
+  const cAvg = useCountUp(data?.avg_response_ms ?? 0, 800);
+
+  const isPaidPlan = (user?.plan || 'free') !== 'free';
+  const planAccent = user?.plan === 'enterprise' ? '#FBBF24' : '#60A5FA';
 
   if (loading) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <ErrorState onRetry={load} />
       </SafeAreaView>
     );
   }
@@ -66,31 +105,22 @@ export default function OverviewScreen() {
   const o = data;
   const healthColor =
     !o || o.health_score === 100
-      ? COLORS.online
+      ? colors.online
       : o.offline > 0
-      ? COLORS.offline
+      ? colors.offline
       : '#F59E0B';
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              load();
-            }}
-            tintColor={COLORS.primary}
-          />
-        }
-      >
+    <AnimatedCubeScreen style={{ flex: 1 }}>
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+        >
         <Text style={styles.greeting}>
           {greeting()}
           {firstName ? `, ${firstName}` : ''}
         </Text>
-        <Text style={styles.subtitle}>Votre surveillance en un coup d'œil</Text>
+        <Text style={styles.subtitle}>{"Votre surveillance en un coup d'œil"}</Text>
 
         {!o || o.total_sites === 0 ? (
           <View style={styles.emptyCard}>
@@ -100,12 +130,12 @@ export default function OverviewScreen() {
             </Text>
           </View>
         ) : (
-          <>
+          <FadeInView>
             {/* Bannière de santé */}
             <View style={[styles.healthBanner, { borderLeftColor: healthColor }]}>
               <View style={[styles.healthScore, { borderColor: healthColor }]}>
                 <Text style={[styles.healthPct, { color: healthColor }]}>
-                  {o.health_score}%
+                  {animatedScore}%
                 </Text>
               </View>
               <View style={{ flex: 1 }}>
@@ -126,17 +156,39 @@ export default function OverviewScreen() {
             {/* KPI */}
             <View style={styles.kpiGrid}>
               <Kpi
-                value={`${o.online}/${o.total_sites}`}
+                styles={styles}
+                value={`${cOnline}/${o.total_sites}`}
                 label="Sites en ligne"
-                color={o.online === o.total_sites ? COLORS.online : o.offline > 0 ? COLORS.offline : '#F59E0B'}
+                color={o.online === o.total_sites ? colors.online : o.offline > 0 ? colors.offline : '#F59E0B'}
               />
-              <Kpi value={String(o.checks_today)} label="Vérifs aujourd'hui" color={COLORS.primary} />
+              <View style={styles.kpiCard}>
+                <RollingNumber value={o.checks_today} fontSize={22} fontWeight="800" color={colors.primary} />
+                <View style={styles.liveRow}>
+                  <PulseDot color={colors.online} size={6} />
+                  <Text style={styles.kpiLabel}>Vérifs en direct</Text>
+                </View>
+              </View>
               <Kpi
-                value={o.avg_response_ms > 0 ? `${o.avg_response_ms} ms` : '—'}
+                styles={styles}
+                value={o.avg_response_ms > 0 ? `${cAvg} ms` : '—'}
                 label="Temps réponse moyen"
-                color={o.avg_response_ms === 0 ? COLORS.textMuted : o.avg_response_ms < 500 ? COLORS.online : o.avg_response_ms < 1500 ? '#F59E0B' : COLORS.offline}
+                color={o.avg_response_ms === 0 ? colors.textMuted : o.avg_response_ms < 500 ? colors.online : o.avg_response_ms < 1500 ? '#F59E0B' : colors.offline}
               />
-              <Kpi value={planName} label="Offre active" color="#8B5CF6" />
+              <View
+                style={[
+                  styles.kpiCard,
+                  isPaidPlan && { borderWidth: 1, borderColor: planAccent + '66', overflow: 'hidden' },
+                ]}
+              >
+                {isPaidPlan && <Shimmer tint={planAccent + '55'} />}
+                <Text
+                  style={[styles.kpiValue, { color: isPaidPlan ? planAccent : '#8B5CF6' }]}
+                  numberOfLines={1}
+                >
+                  {planName}
+                </Text>
+                <Text style={styles.kpiLabel}>Offre active</Text>
+              </View>
             </View>
 
             {/* Alerte hors ligne */}
@@ -158,13 +210,13 @@ export default function OverviewScreen() {
                 {o.recent_activity.map((ev, i) => {
                   const c =
                     ev.status === 'online'
-                      ? COLORS.online
+                      ? colors.online
                       : ev.status === 'offline'
-                      ? COLORS.offline
-                      : COLORS.unknown;
+                      ? colors.offline
+                      : colors.unknown;
                   return (
                     <View key={i} style={styles.activityRow}>
-                      <View style={[styles.activityDot, { backgroundColor: c }]} />
+                      <PulseDot color={c} size={10} />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.activitySite} numberOfLines={1}>
                           {ev.name || ev.url}
@@ -180,14 +232,25 @@ export default function OverviewScreen() {
                 })}
               </View>
             )}
-          </>
+          </FadeInView>
         )}
-      </ScrollView>
-    </SafeAreaView>
+        </ScrollView>
+      </SafeAreaView>
+    </AnimatedCubeScreen>
   );
 }
 
-function Kpi({ value, label, color }: { value: string; label: string; color: string }) {
+function Kpi({
+  value,
+  label,
+  color,
+  styles,
+}: {
+  value: string;
+  label: string;
+  color: string;
+  styles: ReturnType<typeof makeStyles>;
+}) {
   return (
     <View style={styles.kpiCard}>
       <Text style={[styles.kpiValue, { color }]} numberOfLines={1}>
@@ -198,24 +261,24 @@ function Kpi({ value, label, color }: { value: string; label: string; color: str
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   scroll: { padding: 16, paddingBottom: 32 },
-  greeting: { fontSize: 26, fontWeight: '800', color: COLORS.text },
-  subtitle: { fontSize: 14, color: COLORS.textFaint, marginTop: 2, marginBottom: 20 },
+  greeting: { fontSize: 26, fontWeight: '800', color: colors.text },
+  subtitle: { fontSize: 14, color: colors.textFaint, marginTop: 2, marginBottom: 20 },
   emptyCard: {
-    backgroundColor: COLORS.card,
+    backgroundColor: colors.card,
     borderRadius: 14,
     padding: 24,
     marginTop: 20,
   },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: COLORS.text, marginBottom: 6 },
-  emptyText: { fontSize: 14, color: COLORS.textFaint, lineHeight: 20 },
+  emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 6 },
+  emptyText: { fontSize: 14, color: colors.textFaint, lineHeight: 20 },
   healthBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.card,
+    backgroundColor: colors.card,
     borderRadius: 14,
     borderLeftWidth: 4,
     padding: 16,
@@ -231,11 +294,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   healthPct: { fontSize: 15, fontWeight: '800' },
-  healthLabel: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  healthSub: { fontSize: 13, color: COLORS.textFaint, marginTop: 3 },
+  healthLabel: { fontSize: 16, fontWeight: '700', color: colors.text },
+  healthSub: { fontSize: 13, color: colors.textFaint, marginTop: 3 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 4 },
   kpiCard: {
-    backgroundColor: COLORS.card,
+    backgroundColor: colors.card,
     borderRadius: 14,
     padding: 16,
     flexBasis: '47%',
@@ -244,11 +307,12 @@ const styles = StyleSheet.create({
   kpiValue: { fontSize: 22, fontWeight: '800' },
   kpiLabel: {
     fontSize: 11,
-    color: COLORS.textFaint,
+    color: colors.textFaint,
     fontWeight: '600',
     textTransform: 'uppercase',
     marginTop: 4,
   },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
   alert: {
     backgroundColor: 'rgba(239,68,68,0.12)',
     borderRadius: 14,
@@ -257,21 +321,21 @@ const styles = StyleSheet.create({
     padding: 16,
     marginTop: 12,
   },
-  alertTitle: { fontSize: 15, fontWeight: '700', color: COLORS.offline, marginBottom: 4 },
-  alertText: { fontSize: 13, color: COLORS.textSoft, lineHeight: 19 },
+  alertTitle: { fontSize: 15, fontWeight: '700', color: colors.offline, marginBottom: 4 },
+  alertText: { fontSize: 13, color: colors.textSoft, lineHeight: 19 },
   section: { marginTop: 24 },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: COLORS.text, marginBottom: 12 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 12 },
   activityRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.card,
+    backgroundColor: colors.card,
     borderRadius: 12,
     padding: 14,
     marginBottom: 8,
     gap: 12,
   },
   activityDot: { width: 10, height: 10, borderRadius: 5 },
-  activitySite: { fontSize: 14, fontWeight: '600', color: COLORS.text },
+  activitySite: { fontSize: 14, fontWeight: '600', color: colors.text },
   activityStatus: { fontSize: 12, fontWeight: '600', marginTop: 2 },
-  activityTime: { fontSize: 12, color: COLORS.textFaint },
+  activityTime: { fontSize: 12, color: colors.textFaint },
 });

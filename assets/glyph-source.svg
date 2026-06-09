@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="shield" x1="512" y1="280" x2="512" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DBEAFE"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Glyphe seul (fond transparent) : pour l'icône adaptative Android et le splash -->
+  <g transform="translate(272,272) scale(12)">
+    <path d="M20 3 L6 9.8v10.5C6 28.8 12.4 35.4 20 37.5 27.6 35.4 34 28.8 34 20.3V9.8L20 3z"
+      fill="url(#shield)"/>
+  </g>
+
+  <polyline points="386,512 470,512 500,452 536,584 572,460 600,512 642,512"
+    fill="none" stroke="#2563EB" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

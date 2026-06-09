@@ -1,0 +1,29 @@
+import React from 'react';
+import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import AnimatedCubeScreen from '../components/AnimatedCubeScreen';
+import { useTheme } from '../context/ThemeContext';
+
+/**
+ * Écran de chargement de marque (logo + spinner), thémé clair/sombre.
+ * Remplace l'écran noir pendant les phases de chargement.
+ */
+export default function LoadingScreen() {
+  const { colors } = useTheme();
+  return (
+    <AnimatedCubeScreen style={{ flex: 1 }}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
+      <Text style={styles.logo}>
+        <Text style={{ color: colors.text }}>Secure</Text>
+        <Text style={{ color: colors.primary }}>Bzh</Text>
+      </Text>
+      <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} />
+    </View>
+    </AnimatedCubeScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  logo: { fontSize: 30, fontWeight: '800' },
+  spinner: { marginTop: 24 },
+});

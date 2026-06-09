@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="sg" x1="272" y1="272" x2="752" y2="752" gradientUnits="userSpaceOnUse">
+      <stop offset="0%"   stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Logo seul, fond transparent, marge pour zone de sécurité Android/splash -->
+  <g transform="translate(272,272) scale(12)">
+    <path
+      d="M20 3 L6 9.8v10.5C6 28.8 12.4 35.4 20 37.5 27.6 35.4 34 28.8 34 20.3V9.8L20 3z"
+      fill="url(#sg)"
+      stroke="#0B1220"
+      stroke-width="1.5"
+      stroke-linejoin="round"
+    />
+    <ellipse cx="20" cy="21" rx="7.5" ry="5" fill="rgba(255,255,255,0.18)"/>
+    <circle cx="20" cy="21" r="3.2" fill="#FFFFFF" opacity="0.92"/>
+    <circle cx="20" cy="21" r="1.6" fill="#0F172A"/>
+    <circle cx="21.2" cy="19.8" r="0.65" fill="#FFFFFF"/>
+  </g>
+</svg>
