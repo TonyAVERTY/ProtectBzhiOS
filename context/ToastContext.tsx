@@ -3,7 +3,7 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from './ThemeContext';
-import { hapticSuccess, hapticWarning } from '../services/haptics';
+import { hapticSuccess, hapticError } from '../services/haptics';
 
 type ToastType = 'success' | 'error' | 'info';
 type ToastContextValue = { showToast: (message: string, type?: ToastType) => void };
@@ -20,7 +20,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const showToast = useCallback(
     (message: string, type: ToastType = 'info') => {
       if (type === 'success') hapticSuccess();
-      else if (type === 'error') hapticWarning();
+      else if (type === 'error') hapticError();
       if (hideTimer.current) clearTimeout(hideTimer.current);
       setToast({ message, type });
       Animated.spring(anim, { toValue: 1, useNativeDriver: true, friction: 9, tension: 80 }).start();

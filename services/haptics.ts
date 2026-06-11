@@ -26,3 +26,9 @@ export function hapticWarning() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
   } catch {}
 }
+
+export function hapticError() {
+  try {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+  } catch {}
+}
