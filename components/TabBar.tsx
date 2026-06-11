@@ -4,25 +4,23 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useTheme } from '../context/ThemeContext';
-import { useT } from '../context/LanguageContext';
 import GlassView from './GlassView';
 import { hapticSelection } from '../services/haptics';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-const TABS: Record<string, { on: IconName; off: IconName; labelKey: string }> = {
-  Overview: { on: 'grid', off: 'grid-outline', labelKey: 'tab.overview' },
-  Sites: { on: 'globe', off: 'globe-outline', labelKey: 'tab.sites' },
-  Reports: { on: 'stats-chart', off: 'stats-chart-outline', labelKey: 'tab.reports' },
-  Team: { on: 'people', off: 'people-outline', labelKey: 'tab.team' },
-  Account: { on: 'person-circle', off: 'person-circle-outline', labelKey: 'tab.account' },
+const TABS: Record<string, { on: IconName; off: IconName; label: string }> = {
+  Overview: { on: 'grid', off: 'grid-outline', label: 'Aperçu' },
+  Sites: { on: 'globe', off: 'globe-outline', label: 'Sites' },
+  Reports: { on: 'stats-chart', off: 'stats-chart-outline', label: 'Rapports' },
+  Team: { on: 'people', off: 'people-outline', label: 'Équipe' },
+  Account: { on: 'person-circle', off: 'person-circle-outline', label: 'Compte' },
 };
 
 const SPRING = { useNativeDriver: true, stiffness: 200, damping: 22, mass: 1 } as const;
 
 export default function TabBar({ state, navigation }: BottomTabBarProps) {
   const { colors, scheme } = useTheme();
-  const t = useT();
   const insets = useSafeAreaInsets();
   const [barWidth, setBarWidth] = useState(0);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -135,13 +133,23 @@ export default function TabBar({ state, navigation }: BottomTabBarProps) {
             const focused = activeIndex === index;
             const cfg =
               TABS[route.name] ??
-              ({ on: 'ellipse' as IconName, off: 'ellipse-outline' as IconName, labelKey: route.name });
+              ({ on: 'ellipse' as IconName, off: 'ellipse-outline' as IconName, label: route.name });
             return (
-              <View key={route.key} style={styles.tab} pointerEvents="none">
+              <View
+                key={route.key}
+                style={styles.tab}
+                pointerEvents="none"
+                // VoiceOver : annonce « Onglet Aperçu, sélectionné » ; le double-tap
+                // simule un toucher à cet endroit → géré par le PanResponder de la barre.
+                accessible
+                accessibilityRole="tab"
+                accessibilityLabel={cfg.label}
+                accessibilityState={{ selected: focused }}
+              >
                 <TabItem
                   focused={focused}
                   icon={focused ? cfg.on : cfg.off}
-                  label={t(cfg.labelKey)}
+                  label={cfg.label}
                   color={focused ? colors.primary : colors.textFaint}
                 />
               </View>

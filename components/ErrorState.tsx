@@ -2,7 +2,6 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
-import { useT } from '../context/LanguageContext';
 
 /**
  * État d'erreur réutilisable (au lieu d'une page vide silencieuse) :
@@ -16,20 +15,19 @@ export default function ErrorState({
   message?: string;
 }) {
   const { colors } = useTheme();
-  const t = useT();
   return (
     <View style={styles.container}>
       <Ionicons name="cloud-offline-outline" size={52} color={colors.textFaint} />
-      <Text style={[styles.title, { color: colors.text }]}>{t('common.loadingError')}</Text>
+      <Text style={[styles.title, { color: colors.text }]}>Chargement impossible</Text>
       <Text style={[styles.text, { color: colors.textFaint }]}>
-        {message || t('common.checkConnection')}
+        {message || 'Vérifiez votre connexion internet, puis réessayez.'}
       </Text>
       <TouchableOpacity
         style={[styles.btn, { backgroundColor: colors.primary }]}
         onPress={onRetry}
         activeOpacity={0.85}
       >
-        <Text style={styles.btnText}>{t('common.retry')}</Text>
+        <Text style={styles.btnText}>Réessayer</Text>
       </TouchableOpacity>
     </View>
   );
