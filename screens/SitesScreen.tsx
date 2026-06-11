@@ -8,16 +8,17 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
-  Modal,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   Switch,
+  Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useRoute, useNavigation } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
-import AnimatedCubeScreen from '../components/AnimatedCubeScreen';
+import PageTransition from '../components/PageTransition';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import * as api from '../services/api';
@@ -26,18 +27,26 @@ import ResponseChart from '../components/ResponseChart';
 import { ThemeColors } from '../config';
 import FadeInView from '../components/FadeInView';
 import PressableScale from '../components/PressableScale';
+import DraggableList from '../components/DraggableList';
+import BottomSheet from '../components/BottomSheet';
+import { getPinnedIds, togglePin, unpin, syncWidget, MAX_PINS } from '../services/widget';
 import PulseDot from '../components/PulseDot';
 import ErrorState from '../components/ErrorState';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
 const INTERVALS = [1, 2, 5, 10, 15, 30];
 
-const STATUS_ORDER: Record<string, number> = { offline: 0, unknown: 1, online: 2 };
+// Hauteur max des feuilles modales, en VALEUR ABSOLUE (les % ne se résolvent
+// pas dans le wrapper du BottomSheet) → le ScrollView interne reste borné
+// et les boutons d'action restent toujours visibles/atteignables.
+const SHEET_MAX_HEIGHT = Math.round(Dimensions.get('window').height * 0.85);
 
 export default function SitesScreen() {
   const { user, signOut } = useAuth();
   const { colors } = useTheme();
   const { showToast } = useToast();
+  const route = useRoute();
+  const navigation = useNavigation();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const isFree = (user?.plan || 'free') === 'free';
 
@@ -46,7 +55,8 @@ export default function SitesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const [query, setQuery] = useState('');
-  const [sortByStatus, setSortByStatus] = useState(true);
+  const [dragging, setDragging] = useState(false);
+  const [pinnedIds, setPinnedIds] = useState<number[]>([]);
   const mounted = useRef(true);
 
   // Ajout
@@ -89,6 +99,29 @@ export default function SitesScreen() {
     }
   }, [signOut]);
 
+  // Charger les sites épinglés (widget) au montage.
+  useEffect(() => {
+    getPinnedIds().then(setPinnedIds).catch(() => {});
+  }, []);
+
+  // Re-synchroniser le widget dès que les sites ou les épingles changent.
+  useEffect(() => {
+    if (sites.length > 0) syncWidget(sites);
+  }, [sites, pinnedIds]);
+
+  const handleTogglePin = async (site: Site) => {
+    const { ids, limited } = await togglePin(site.id);
+    if (limited) {
+      showToast(`Maximum ${MAX_PINS} sites dans le widget.`, 'info');
+      return;
+    }
+    setPinnedIds(ids);
+    showToast(
+      ids.includes(site.id) ? 'Ajouté au widget' : 'Retiré du widget',
+      'success'
+    );
+  };
+
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -112,21 +145,23 @@ export default function SitesScreen() {
       await loadSites();
       showToast('Site ajouté à la surveillance', 'success');
     } catch (e: any) {
-      showToast(e?.message || "Impossible d'ajouter le site.", 'error');
+      const msg = e?.message || '';
+      // Limite de l'offre atteinte : message clair, sans lien d'achat (App Store 3.1.1).
+      if (e?.status === 403 || /limite|limit|maximum|offre|plan/i.test(msg)) {
+        showToast("Limite de votre offre atteinte : impossible d'ajouter un site supplémentaire.", 'info');
+      } else {
+        showToast(msg || "Impossible d'ajouter le site.", 'error');
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
-  const moveSite = async (site: Site, dir: -1 | 1) => {
-    const idx = sites.findIndex((s) => s.id === site.id);
-    const newIdx = idx + dir;
-    if (idx < 0 || newIdx < 0 || newIdx >= sites.length) return;
-    const arr = [...sites];
-    [arr[idx], arr[newIdx]] = [arr[newIdx], arr[idx]];
-    setSites(arr); // optimiste
+  // Validation d'un nouvel ordre complet issu du glisser-déposer.
+  const handleReorder = async (next: Site[]) => {
+    setSites(next); // optimiste
     try {
-      await api.reorderSites(arr.map((s) => s.id));
+      await api.reorderSites(next.map((s) => s.id));
     } catch {
       showToast('Réordonnancement impossible.', 'error');
       await loadSites();
@@ -146,13 +181,36 @@ export default function SitesScreen() {
     }
   };
 
+  // Couleur + libellé selon l'urgence d'une expiration (SSL / domaine).
+  const expiryStatus = (days: number | null) => {
+    if (days === null) return { color: colors.textFaint, label: 'En attente' };
+    if (days <= 0) return { color: colors.offline, label: 'Expiré' };
+    if (days <= 7) return { color: colors.offline, label: `${days} j restants` };
+    if (days <= 30) return { color: '#F59E0B', label: `${days} j restants` };
+    return { color: colors.online, label: `${days} j restants` };
+  };
+
+  // Ouverture du détail depuis un tap sur notification (param `openSiteId`).
+  // On attend que la liste soit chargée, puis on ouvre le site et on efface le param.
+  const openSiteId = (route.params as { openSiteId?: number } | undefined)?.openSiteId;
+  useEffect(() => {
+    if (openSiteId == null || sites.length === 0) return;
+    const target = sites.find((s) => s.id === openSiteId);
+    if (target) openDetail(target);
+    navigation.setParams({ openSiteId: undefined } as never);
+  }, [openSiteId, sites, navigation]);
+
   const openSettings = (site: Site) => {
     setDetailSite(null);
-    setEditSite(site);
-    setEditName(site.name || '');
-    setEditUrl(site.url);
-    setEditInterval(site.check_interval || 30);
-    setEditMaintenance(!!site.maintenance_mode);
+    // Attendre la fin de l'animation de sortie de la feuille détail (~200 ms) :
+    // iOS ne peut pas présenter une seconde modale pendant qu'une autre se ferme.
+    setTimeout(() => {
+      setEditSite(site);
+      setEditName(site.name || '');
+      setEditUrl(site.url);
+      setEditInterval(site.check_interval || 30);
+      setEditMaintenance(!!site.maintenance_mode);
+    }, 260);
   };
 
   const handleSave = async () => {
@@ -195,6 +253,8 @@ export default function SitesScreen() {
               await api.deleteSite(site.id);
               setEditSite(null);
               setSites((prev) => prev.filter((s) => s.id !== site.id));
+              // Retirer le site des épinglés (le widget se resynchronise via l'effet).
+              unpin(site.id).then(setPinnedIds).catch(() => {});
               showToast('Site supprimé', 'success');
             } catch (e: any) {
               showToast(e?.message || 'Suppression impossible.', 'error');
@@ -218,7 +278,6 @@ export default function SitesScreen() {
         : item.status === 'offline'
         ? 'Hors ligne'
         : 'En attente';
-    const sIdx = sites.findIndex((s) => s.id === item.id);
 
     return (
       <FadeInView delay={Math.min(index, 8) * 45}>
@@ -241,22 +300,18 @@ export default function SitesScreen() {
           <View style={[styles.badge, { backgroundColor: color }]}>
             <Text style={styles.badgeText}>{label}</Text>
           </View>
-          {canReorder && (
-            <View style={styles.reorderCol}>
-              <TouchableOpacity onPress={() => moveSite(item, -1)} disabled={sIdx <= 0} hitSlop={6}>
-                <Text style={[styles.reorderArrow, sIdx <= 0 && { opacity: 0.25 }]}>▲</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => moveSite(item, 1)}
-                disabled={sIdx >= sites.length - 1}
-                hitSlop={6}
-              >
-                <Text style={[styles.reorderArrow, sIdx >= sites.length - 1 && { opacity: 0.25 }]}>
-                  ▼
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
+          <TouchableOpacity
+            onPress={() => handleTogglePin(item)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={
+              pinnedIds.includes(item.id) ? 'Retirer ce site du widget' : 'Épingler ce site dans le widget'
+            }
+          >
+            <Text style={[styles.pinStar, pinnedIds.includes(item.id) && styles.pinStarOn]}>
+              {pinnedIds.includes(item.id) ? '★' : '☆'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.metrics}>
@@ -276,28 +331,106 @@ export default function SitesScreen() {
           />
         </View>
         {item.maintenance_mode && (
-          <Text style={styles.maintenanceTag}>🛠 Mode maintenance actif</Text>
+          <View style={styles.maintenanceTagRow}>
+            <Ionicons name="construct-outline" size={13} color="#F59E0B" />
+            <Text style={styles.maintenanceTag}>Mode maintenance actif</Text>
+          </View>
         )}
       </PressableScale>
       </FadeInView>
     );
   };
 
-  const displayed = sites
-    .filter((s) => {
-      const q = query.trim().toLowerCase();
-      if (!q) return true;
-      return (s.name || '').toLowerCase().includes(q) || s.url.toLowerCase().includes(q);
-    })
-    .sort((a, b) =>
-      sortByStatus ? (STATUS_ORDER[a.status] ?? 3) - (STATUS_ORDER[b.status] ?? 3) : 0
-    );
+  // Carte en mode réorganisation (drag & drop) : visuel seul, sans flèches.
+  // Le tap (détail) et l'appui long (drag) sont gérés par DraggableList.
+  const renderDragCard = (item: Site, isActive: boolean) => {
+    const color =
+      item.status === 'online'
+        ? colors.online
+        : item.status === 'offline'
+        ? colors.offline
+        : colors.unknown;
+    const label =
+      item.status === 'online'
+        ? 'En ligne'
+        : item.status === 'offline'
+        ? 'Hors ligne'
+        : 'En attente';
+    return (
+      <View
+        style={[
+          styles.card,
+          { borderLeftColor: color, marginBottom: 0 },
+          isActive && styles.cardDragging,
+        ]}
+      >
+        <View style={styles.cardHeader}>
+          <View style={styles.dotWrap}>
+            <PulseDot color={color} size={9} />
+          </View>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={styles.siteName} numberOfLines={1}>
+              {item.name || item.url}
+            </Text>
+            <Text style={styles.siteUrl} numberOfLines={1}>
+              {item.url}
+            </Text>
+          </View>
+          <View style={[styles.badge, { backgroundColor: color }]}>
+            <Text style={styles.badgeText}>{label}</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => handleTogglePin(item)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={
+              pinnedIds.includes(item.id) ? 'Retirer ce site du widget' : 'Épingler ce site dans le widget'
+            }
+          >
+            <Text style={[styles.pinStar, pinnedIds.includes(item.id) && styles.pinStarOn]}>
+              {pinnedIds.includes(item.id) ? '★' : '☆'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-  // Réordonnancement manuel possible seulement en mode « Par ajout » sans recherche.
-  const canReorder = !sortByStatus && query.trim() === '';
+        <View style={styles.metrics}>
+          <Metric styles={styles} colors={colors} label="Dernière vérif." value={item.last_checked_at || '—'} />
+          <Metric
+            styles={styles}
+            colors={colors}
+            label="Disponibilité"
+            value={item.uptime_pct !== null ? `${item.uptime_pct}%` : '—'}
+            highlight={item.uptime_pct === 100}
+          />
+          <Metric
+            styles={styles}
+            colors={colors}
+            label="Temps réponse"
+            value={item.avg_response_ms !== null ? `${item.avg_response_ms} ms` : '—'}
+          />
+        </View>
+        {item.maintenance_mode && (
+          <View style={styles.maintenanceTagRow}>
+            <Ionicons name="construct-outline" size={13} color="#F59E0B" />
+            <Text style={styles.maintenanceTag}>Mode maintenance actif</Text>
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const displayed = sites.filter((s) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (s.name || '').toLowerCase().includes(q) || s.url.toLowerCase().includes(q);
+  });
+
+  // Glisser-déposer toujours disponible, sauf pendant une recherche
+  // (réordonner un sous-ensemble filtré n'aurait pas de sens).
+  const canReorder = query.trim() === '';
 
   return (
-    <AnimatedCubeScreen style={{ flex: 1 }}>
+    <PageTransition style={{ flex: 1 }}>
       <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>Mes sites</Text>
@@ -315,15 +448,6 @@ export default function SitesScreen() {
             autoCapitalize="none"
             autoCorrect={false}
           />
-          <TouchableOpacity
-            style={[styles.sortBtn, sortByStatus && styles.sortBtnActive]}
-            onPress={() => setSortByStatus((v) => !v)}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.sortBtnText, sortByStatus && styles.sortBtnTextActive]}>
-              {sortByStatus ? 'Par statut' : 'Par ajout'}
-            </Text>
-          </TouchableOpacity>
         </View>
       )}
 
@@ -333,6 +457,20 @@ export default function SitesScreen() {
         </View>
       ) : error && sites.length === 0 ? (
         <ErrorState onRetry={loadSites} />
+      ) : canReorder ? (
+        <ScrollView contentContainerStyle={styles.list} scrollEnabled={!dragging}>
+          {displayed.length > 1 && (
+            <Text style={styles.reorderHint}>Maintenez une carte pour la déplacer</Text>
+          )}
+          <DraggableList
+            data={displayed}
+            keyExtractor={(item) => String(item.id)}
+            renderItem={renderDragCard}
+            onItemPress={openDetail}
+            onReorder={handleReorder}
+            onDragStateChange={setDragging}
+          />
+        </ScrollView>
       ) : (
         <FlatList
           data={displayed}
@@ -359,14 +497,8 @@ export default function SitesScreen() {
       </View>
 
       {/* ── Modale détail (graphique + historique) ────────────────────── */}
-      <Modal
-        visible={detailSite !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setDetailSite(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { maxHeight: '88%' }]}>
+      <BottomSheet visible={detailSite !== null} onClose={() => setDetailSite(null)}>
+        <View style={[styles.modalCard, { maxHeight: SHEET_MAX_HEIGHT }]}>
             <ScrollView showsVerticalScrollIndicator={false}>
               <Text style={styles.modalTitle}>{detailSite?.name || detailSite?.url}</Text>
               <Text style={[styles.siteUrl, { marginBottom: 16 }]}>{detailSite?.url}</Text>
@@ -397,6 +529,65 @@ export default function SitesScreen() {
                     <View style={styles.chartBlock}>
                       <Text style={styles.chartTitle}>Temps de réponse · 40 derniers contrôles</Text>
                       <ResponseChart history={detailData.history} colors={colors} />
+                    </View>
+                  )}
+
+                  {/* SSL & domaine — envoyés par le serveur uniquement si l'offre
+                      de l'utilisateur inclut ces fonctionnalités (Pro / Business). */}
+                  {(detailData.ssl || detailData.domain) && (
+                    <View style={styles.certBlock}>
+                      {detailData.ssl && (
+                        <View style={styles.certRow}>
+                          <Ionicons
+                            name="lock-closed-outline"
+                            size={18}
+                            color={expiryStatus(detailData.ssl.days_left).color}
+                          />
+                          <View style={{ flex: 1, marginLeft: 10 }}>
+                            <Text style={styles.certTitle}>Certificat SSL</Text>
+                            <Text style={styles.certDesc} numberOfLines={2}>
+                              {detailData.ssl.days_left === null
+                                ? 'En attente de la première vérification.'
+                                : `Expire le ${detailData.ssl.expires_at}` +
+                                  (detailData.ssl.issuer ? ` · ${detailData.ssl.issuer}` : '')}
+                            </Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.certBadge,
+                              { color: expiryStatus(detailData.ssl.days_left).color },
+                            ]}
+                          >
+                            {expiryStatus(detailData.ssl.days_left).label}
+                          </Text>
+                        </View>
+                      )}
+
+                      {detailData.domain && (
+                        <View style={styles.certRow}>
+                          <Ionicons
+                            name="globe-outline"
+                            size={18}
+                            color={expiryStatus(detailData.domain.days_left).color}
+                          />
+                          <View style={{ flex: 1, marginLeft: 10 }}>
+                            <Text style={styles.certTitle}>Nom de domaine</Text>
+                            <Text style={styles.certDesc} numberOfLines={2}>
+                              {detailData.domain.days_left === null
+                                ? 'En attente de la première vérification.'
+                                : `Expire le ${detailData.domain.expires_at}`}
+                            </Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.certBadge,
+                              { color: expiryStatus(detailData.domain.days_left).color },
+                            ]}
+                          >
+                            {expiryStatus(detailData.domain.days_left).label}
+                          </Text>
+                        </View>
+                      )}
                     </View>
                   )}
 
@@ -448,21 +639,11 @@ export default function SitesScreen() {
                 </TouchableOpacity>
               </View>
             </ScrollView>
-          </View>
         </View>
-      </Modal>
+      </BottomSheet>
 
       {/* ── Modale ajout ──────────────────────────────────────────────── */}
-      <Modal
-        visible={addVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setAddVisible(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}
-        >
+      <BottomSheet visible={addVisible} onClose={() => setAddVisible(false)}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Ajouter un site</Text>
 
@@ -510,21 +691,11 @@ export default function SitesScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </BottomSheet>
 
       {/* ── Modale réglages ───────────────────────────────────────────── */}
-      <Modal
-        visible={editSite !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setEditSite(null)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}
-        >
-          <View style={[styles.modalCard, { maxHeight: '88%' }]}>
+      <BottomSheet visible={editSite !== null} onClose={() => setEditSite(null)}>
+          <View style={[styles.modalCard, { maxHeight: SHEET_MAX_HEIGHT }]}>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <Text style={styles.modalTitle}>Réglages du site</Text>
 
@@ -627,10 +798,9 @@ export default function SitesScreen() {
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </BottomSheet>
       </SafeAreaView>
-    </AnimatedCubeScreen>
+    </PageTransition>
   );
 }
 
@@ -694,17 +864,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.text,
     fontSize: 15,
   },
-  sortBtn: {
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: colors.card,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  sortBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  sortBtnText: { color: colors.textSoft, fontWeight: '600', fontSize: 13 },
-  sortBtnTextActive: { color: '#FFFFFF' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   list: { padding: 16, flexGrow: 1 },
   card: {
@@ -719,8 +878,20 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   siteName: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 3 },
   siteUrl: { fontSize: 13, color: colors.textFaint },
   badge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
-  reorderCol: { marginLeft: 10, justifyContent: 'center', gap: 2 },
-  reorderArrow: { color: colors.textFaint, fontSize: 14, fontWeight: '700' },
+  pinStar: { color: colors.textFaint, fontSize: 18, marginLeft: 10 },
+  pinStarOn: { color: '#FBBF24' },
+  reorderHint: {
+    fontSize: 12,
+    color: colors.textFaint,
+    textAlign: 'center',
+    marginBottom: 10,
+    fontStyle: 'italic',
+  },
+  cardDragging: {
+    borderColor: colors.primary,
+    borderWidth: 1,
+    backgroundColor: colors.card,
+  },
   badgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   metrics: { flexDirection: 'row', justifyContent: 'space-between' },
   metric: { flex: 1 },
@@ -732,7 +903,20 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 4,
   },
   metricValue: { fontSize: 15, fontWeight: '700', color: colors.textSoft },
-  maintenanceTag: { fontSize: 12, color: '#F59E0B', marginTop: 10, fontWeight: '600' },
+  certBlock: { marginBottom: 18, gap: 8 },
+  certRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  certTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
+  certDesc: { fontSize: 12, color: colors.textFaint, marginTop: 2 },
+  certBadge: { fontSize: 13, fontWeight: '700', marginLeft: 10 },
+  maintenanceTagRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 },
+  maintenanceTag: { fontSize: 12, color: '#F59E0B', fontWeight: '600' },
   detailStats: { flexDirection: 'row', gap: 10, marginBottom: 18 },
   detailStat: {
     flex: 1,
@@ -776,7 +960,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.primary,
   },
   primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   modalCard: {
     backgroundColor: colors.bg,
     borderTopLeftRadius: 20,
