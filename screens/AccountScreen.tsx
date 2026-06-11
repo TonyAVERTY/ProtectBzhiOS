@@ -9,19 +9,21 @@ import {
   Alert,
   Linking,
   Switch,
+  Image,
   Share,
-  Modal,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
+  RefreshControl,
   Clipboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useTheme, ThemeMode } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { useAppLock, getBiometricSupport } from '../context/AppLockContext';
-import AnimatedCubeScreen from '../components/AnimatedCubeScreen';
+import PageTransition from '../components/PageTransition';
+import BottomSheet from '../components/BottomSheet';
 import * as api from '../services/api';
 import type { Account, AuditEntry } from '../services/api';
 import { sendLocalTestNotification } from '../services/notifications';
@@ -111,9 +113,16 @@ export default function AccountScreen() {
   const openUrl = (url: string) => Linking.openURL(url).catch(() => {});
 
   const copySecretKey = async () => {
-    await Clipboard.setString(twoFASecret);
+    // Clipboard de react-native (déprécié mais présent dans le build actuel).
+    // À basculer sur expo-clipboard lors du prochain build natif de production.
+    Clipboard.setString(twoFASecret);
     showToast('Clé copiée dans le presse-papiers', 'success');
   };
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    load();
+  }, [load]);
 
   const openAuthApp = async () => {
     try {
@@ -141,24 +150,27 @@ export default function AccountScreen() {
     }
   };
 
-  const confirm2FA = async () => {
-    if (twoFACode.trim().length < 6) {
+  // Accepte le code en paramètre pour l'auto-validation au 6e chiffre.
+  const confirm2FA = async (value?: string) => {
+    const theCode = (value ?? twoFACode).trim();
+    if (theCode.length < 6) {
       showToast('Entrez le code à 6 chiffres.', 'info');
       return;
     }
     setTwoFABusy(true);
     try {
       if (twoFAMode === 'enable') {
-        await api.enable2FA(twoFACode.trim());
+        await api.enable2FA(theCode);
         showToast('Double authentification activée', 'success');
       } else {
-        await api.disable2FA(twoFACode.trim());
+        await api.disable2FA(theCode);
         showToast('Double authentification désactivée', 'success');
       }
       setTwoFAMode(null);
       setTwoFACode('');
       await load();
     } catch (e: any) {
+      setTwoFACode('');
       showToast(e?.message || 'Code incorrect.', 'error');
     } finally {
       setTwoFABusy(false);
@@ -177,10 +189,19 @@ export default function AccountScreen() {
     try {
       showToast('Préparation de votre export…', 'info');
       const data = await api.exportData();
-      await Share.share({
-        title: 'Mes données SecureBzh',
-        message: JSON.stringify(data, null, 2),
-      });
+      const json = JSON.stringify(data, null, 2);
+      // Export en vrai fichier .json si expo-file-system est dans le build,
+      // sinon repli sur le partage texte (dev client antérieur).
+      try {
+        const FileSystem = require('expo-file-system/legacy');
+        const fileUri = `${FileSystem.cacheDirectory}securebzh-export.json`;
+        await FileSystem.writeAsStringAsync(fileUri, json);
+        await Share.share({ title: 'Mes données SecureBzh', url: fileUri });
+        return;
+      } catch {
+        // module natif absent → partage texte
+      }
+      await Share.share({ title: 'Mes données SecureBzh', message: json });
     } catch (e: any) {
       showToast(e?.message || 'Export impossible.', 'error');
     }
@@ -236,7 +257,7 @@ export default function AccountScreen() {
   const planAccent = account?.plan.id === 'enterprise' ? '#FBBF24' : '#60A5FA';
 
   return (
-    <AnimatedCubeScreen style={{ flex: 1 }}>
+    <PageTransition style={{ flex: 1 }}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.header}>
           <Text style={styles.title}>Compte</Text>
@@ -251,12 +272,24 @@ export default function AccountScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.scroll}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
         >
-          {/* Profil */}
+          {/* Profil : photo du compte (Google/Apple) si disponible, sinon initiale. */}
           <View style={styles.profileRow}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initial}</Text>
-            </View>
+            {account?.user.avatar_url ? (
+              <Image source={{ uri: account.user.avatar_url }} style={styles.avatarImg} />
+            ) : (
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{initial}</Text>
+              </View>
+            )}
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{name || 'Compte'}</Text>
               <Text style={styles.email}>{email}</Text>
@@ -281,7 +314,6 @@ export default function AccountScreen() {
                   <Text style={styles.planLabel}>Offre active</Text>
                   <Text style={[styles.planName, planIsPaid && { color: planAccent }]}>
                     {account.plan.name}
-                    {planIsPaid ? ' ✨' : ''}
                   </Text>
                 </View>
                 <Text style={[styles.planPrice, planIsPaid && { color: planAccent }]}>
@@ -322,7 +354,10 @@ export default function AccountScreen() {
                   Aucun lien d'achat n'est proposé aux comptes gratuits depuis l'app. */}
               {account.plan.id !== 'free' && (
                 <TouchableOpacity style={styles.manageBtn} onPress={openManage}>
-                  <Text style={styles.manageBtnText}>Gérer mon abonnement sur le web ↗</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.manageBtnText}>Gérer mon abonnement sur le web</Text>
+                    <Ionicons name="open-outline" size={15} color="#FFFFFF" />
+                  </View>
                 </TouchableOpacity>
               )}
             </View>
@@ -362,8 +397,6 @@ export default function AccountScreen() {
               })}
             </View>
           </View>
-
-          {/* Langue */}
 
           {/* Sécurité */}
           <View style={styles.section}>
@@ -436,19 +469,19 @@ export default function AccountScreen() {
             <Text style={styles.sectionTitle}>Légal</Text>
             <TouchableOpacity style={styles.linkRow} onPress={() => openUrl(PRIVACY_URL)}>
               <Text style={styles.linkRowText}>Politique de confidentialité</Text>
-              <Text style={styles.linkRowChevron}>↗</Text>
+              <Ionicons name="open-outline" size={17} color={colors.textFaint} />
             </TouchableOpacity>
             <TouchableOpacity style={styles.linkRow} onPress={() => openUrl(TERMS_URL)}>
               <Text style={styles.linkRowText}>Conditions générales</Text>
-              <Text style={styles.linkRowChevron}>↗</Text>
+              <Ionicons name="open-outline" size={17} color={colors.textFaint} />
             </TouchableOpacity>
             <TouchableOpacity style={styles.linkRow} onPress={handleExportData}>
               <Text style={styles.linkRowText}>Exporter mes données (RGPD)</Text>
-              <Text style={styles.linkRowChevron}>⬇</Text>
+              <Ionicons name="download-outline" size={17} color={colors.textFaint} />
             </TouchableOpacity>
             <TouchableOpacity style={styles.linkRow} onPress={handleShareStatus}>
               <Text style={styles.linkRowText}>Partager ma page de statut</Text>
-              <Text style={styles.linkRowChevron}>↗</Text>
+              <Ionicons name="share-outline" size={17} color={colors.textFaint} />
             </TouchableOpacity>
           </View>
 
@@ -475,16 +508,7 @@ export default function AccountScreen() {
       )}
 
       {/* Modale 2FA (activation / désactivation) */}
-      <Modal
-        visible={twoFAMode !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setTwoFAMode(null)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}
-        >
+      <BottomSheet visible={twoFAMode !== null} onClose={() => setTwoFAMode(null)}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>
               {twoFAMode === 'enable' ? 'Activer la 2FA' : 'Désactiver la 2FA'}
@@ -510,7 +534,10 @@ export default function AccountScreen() {
                   style={styles.openAuthBtn}
                   onPress={openAuthApp}
                 >
-                  <Text style={styles.openAuthText}>{"📱 Ouvrir mon app d'authentification"}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Ionicons name="phone-portrait-outline" size={16} color={colors.primary} />
+                    <Text style={styles.openAuthText}>{"Ouvrir mon app d'authentification"}</Text>
+                  </View>
                 </TouchableOpacity>
                 <Text style={[styles.modalDesc, { marginTop: 8, fontSize: 12 }]}>
                   Si cela ne fonctionne pas, copiez la clé et ajoutez-la manuellement dans Google Authenticator, Microsoft Authenticator ou Authy.
@@ -532,7 +559,12 @@ export default function AccountScreen() {
               keyboardType="number-pad"
               maxLength={6}
               value={twoFACode}
-              onChangeText={setTwoFACode}
+              onChangeText={(v) => {
+                setTwoFACode(v);
+                // Auto-validation dès le 6e chiffre.
+                if (v.trim().length === 6 && !twoFABusy) confirm2FA(v);
+              }}
+              textContentType="oneTimeCode"
               editable={!twoFABusy}
             />
 
@@ -546,7 +578,7 @@ export default function AccountScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalBtn, styles.modalConfirm, twoFABusy && { opacity: 0.6 }]}
-                onPress={confirm2FA}
+                onPress={() => confirm2FA()}
                 disabled={twoFABusy}
               >
                 {twoFABusy ? (
@@ -559,10 +591,9 @@ export default function AccountScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </BottomSheet>
       </SafeAreaView>
-    </AnimatedCubeScreen>
+    </PageTransition>
   );
 }
 
@@ -587,6 +618,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
   },
   avatarText: { color: '#FFFFFF', fontWeight: '800', fontSize: 24 },
+  avatarImg: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.card },
   name: { fontSize: 18, fontWeight: '700', color: colors.text },
   email: { fontSize: 14, color: colors.textFaint, marginTop: 2 },
   planCard: { backgroundColor: colors.card, borderRadius: 14, padding: 18, marginBottom: 24 },
@@ -674,7 +706,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     borderColor: colors.danger,
   },
   twoFABtnOffText: { color: colors.danger, fontWeight: '700', fontSize: 13 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   modalCard: {
     backgroundColor: colors.bg,
     borderTopLeftRadius: 20,
@@ -757,7 +788,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 8,
   },
   linkRowText: { fontSize: 15, color: colors.textSoft, fontWeight: '600' },
-  linkRowChevron: { fontSize: 15, color: colors.textFaint },
   dangerZone: {
     marginTop: 28,
     borderWidth: 1,
