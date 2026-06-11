@@ -296,10 +296,18 @@ async function request<T = any>(path: string, opts: RequestOptions = {}): Promis
     // Session invalide/expirée sur un endpoint authentifié : on nettoie l'état
     // local et on prévient AuthContext pour ramener l'utilisateur à l'écran
     // de connexion avec un message clair.
-    if (res.status === 401 && !isAuthEndpoint(path)) {
-      await setSession(null);
-      await setCsrf(null);
-      unauthorizedHandler?.();
+    // On ne le fait que si la session utilisée pour CETTE requête est toujours
+    // celle stockée : une requête lancée avant la connexion (ex. enregistrement
+    // du token push au démarrage, sans session) peut renvoyer 401 bien APRÈS
+    // qu'une connexion a réussi entre-temps — il ne faut alors pas déconnecter
+    // l'utilisateur qui vient tout juste de se connecter.
+    if (res.status === 401 && !isAuthEndpoint(path) && session) {
+      const currentSession = await getSession();
+      if (currentSession === session) {
+        await setSession(null);
+        await setCsrf(null);
+        unauthorizedHandler?.();
+      }
     }
 
     throw new ApiError(message, res.status, data);
