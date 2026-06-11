@@ -19,7 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
 import * as api from '../services/api';
-import { ThemeColors, API_ORIGIN } from '../config';
+import { ThemeColors, API_ORIGIN, FORGOT_PASSWORD_URL } from '../config';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -94,16 +94,20 @@ export default function LoginScreen() {
     }
   };
 
-  const handleVerify2FA = async () => {
-    if (code.trim().length < 6) {
+  // Accepte le code en paramètre pour l'auto-validation à la saisie du 6e chiffre
+  // (l'état `code` serait périmé dans le onChangeText).
+  const handleVerify2FA = async (value?: string) => {
+    const theCode = (value ?? code).trim();
+    if (theCode.length < 6) {
       Alert.alert('Entrez le code à 6 chiffres.', 'Entrez le code à 6 chiffres de votre application d\'authentification.');
       return;
     }
     setLoading(true);
     try {
-      const result = await api.verify2FA(code.trim());
+      const result = await api.verify2FA(theCode);
       signIn(result.user);
     } catch (e: any) {
+      setCode('');
       Alert.alert('Code incorrect', e?.message || 'Vérifiez le code et réessayez.');
     } finally {
       setLoading(false);
@@ -135,6 +139,12 @@ export default function LoginScreen() {
         fullName || undefined,
         credential.email || undefined
       );
+      // 2FA active sur le compte : passer à l'étape code (comme le login email).
+      if (result.requires_2fa) {
+        setCode('');
+        setTwoFA(true);
+        return;
+      }
       signIn(result.user);
     } catch (e: any) {
       // L'utilisateur a annulé la feuille : on ne montre pas d'erreur.
@@ -164,8 +174,14 @@ export default function LoginScreen() {
         const { queryParams } = Linking.parse(result.url);
         const session = queryParams?.session as string | undefined;
         const csrf = queryParams?.csrf as string | undefined;
+        const requires2FA = queryParams?.requires_2fa === '1';
 
-        if (session && csrf) {
+        if (requires2FA && session) {
+          // 2FA active : stocker la session « en attente » et demander le code.
+          await api.beginOAuth2FA(session);
+          setCode('');
+          setTwoFA(true);
+        } else if (session && csrf) {
           const user = await api.completeOAuth(session, csrf);
           signIn(user);
         } else {
@@ -204,13 +220,18 @@ export default function LoginScreen() {
               keyboardType="number-pad"
               maxLength={6}
               value={code}
-              onChangeText={setCode}
+              onChangeText={(v) => {
+                setCode(v);
+                // Auto-validation dès le 6e chiffre (standard des écrans de code).
+                if (v.trim().length === 6 && !loading) handleVerify2FA(v);
+              }}
+              textContentType="oneTimeCode"
               autoFocus
               editable={!loading}
             />
             <TouchableOpacity
               style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={handleVerify2FA}
+              onPress={() => handleVerify2FA()}
               disabled={loading}
             >
               {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>{'Vérifier'}</Text>}
@@ -256,6 +277,9 @@ export default function LoginScreen() {
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
+              // Autofill iOS : propose les identifiants du trousseau.
+              textContentType="emailAddress"
+              autoComplete="email"
               value={email}
               onChangeText={setEmail}
               editable={!loading}
@@ -267,10 +291,24 @@ export default function LoginScreen() {
               placeholder="••••••••"
               placeholderTextColor={colors.textMuted}
               secureTextEntry
+              // Connexion : mot de passe du trousseau. Inscription : iOS propose
+              // un mot de passe fort et l'enregistre.
+              textContentType={isLogin ? 'password' : 'newPassword'}
+              autoComplete={isLogin ? 'current-password' : 'new-password'}
               value={password}
               onChangeText={setPassword}
               editable={!loading}
             />
+
+            {isLogin && (
+              <TouchableOpacity
+                onPress={() => !loading && WebBrowser.openBrowserAsync(FORGOT_PASSWORD_URL)}
+                style={styles.forgotLink}
+                hitSlop={8}
+              >
+                <Text style={styles.forgotLinkText}>Mot de passe oublié ?</Text>
+              </TouchableOpacity>
+            )}
 
             {!isLogin && (
               <>
@@ -280,6 +318,8 @@ export default function LoginScreen() {
                   placeholder="••••••••"
                   placeholderTextColor={colors.textMuted}
                   secureTextEntry
+                  textContentType="newPassword"
+                  autoComplete="new-password"
                   value={passwordConfirm}
                   onChangeText={setPasswordConfirm}
                   editable={!loading}
@@ -414,4 +454,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   footer: { marginTop: 24, alignItems: 'center' },
   footerText: { color: colors.textFaint, fontSize: 14 },
   footerLink: { color: colors.primary, fontWeight: '700' },
+  forgotLink: { alignSelf: 'flex-end', marginTop: -8, marginBottom: 12 },
+  forgotLinkText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
 });

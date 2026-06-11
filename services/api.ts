@@ -299,15 +299,24 @@ export async function register(
 }
 
 /**
+ * Prépare l'étape 2FA après un OAuth (Google/Apple) : stocke la session « en
+ * attente » renvoyée par le serveur, pour que /2fa-verify.php la retrouve.
+ */
+export async function beginOAuth2FA(session: string): Promise<void> {
+  await setSession(session);
+}
+
+/**
  * Connexion native « Sign in with Apple » : envoie l'identity token obtenu via
  * la feuille iOS, enregistre la session/CSRF renvoyés. Aucun navigateur.
+ * Peut renvoyer `requires_2fa` si la double authentification est active.
  */
 export async function loginApple(
   identityToken: string,
   fullName?: string,
   email?: string
-): Promise<LoginResult> {
-  const data = await request<LoginResult & { error?: string }>('/auth-apple.php', {
+): Promise<LoginResult & { requires_2fa?: boolean }> {
+  const data = await request<LoginResult & { error?: string; requires_2fa?: boolean }>('/auth-apple.php', {
     method: 'POST',
     form: {
       identity_token: identityToken,
@@ -409,6 +418,22 @@ export type SiteCheck = {
   time_ago: string;
 };
 
+/** Infos SSL — `null` si l'offre de l'utilisateur n'inclut pas la feature. */
+export type SslInfo = {
+  valid: boolean | null;
+  issuer: string | null;
+  expires_at: string | null;
+  days_left: number | null;
+  checked_at: string | null;
+};
+
+/** Infos domaine — `null` si l'offre de l'utilisateur n'inclut pas la feature. */
+export type DomainInfo = {
+  expires_at: string | null;
+  days_left: number | null;
+  checked_at: string | null;
+};
+
 export type SiteDetail = {
   id: number;
   name: string | null;
@@ -420,6 +445,8 @@ export type SiteDetail = {
   uptime_7d: number | null;
   avg_response_ms: number;
   history: SiteCheck[];
+  ssl: SslInfo | null;
+  domain: DomainInfo | null;
 };
 
 export async function getSiteDetail(siteId: number): Promise<SiteDetail> {
@@ -521,6 +548,24 @@ export async function getReports(period: ReportPeriod = 30): Promise<ReportSite[
 
 export async function getAccount(): Promise<Account> {
   return request<Account>('/get-account.php');
+}
+
+// ── Signalement de problème (« secouer pour signaler ») ─────────────────────
+
+/** Envoie un signalement au serveur, qui le transmet par email au support. */
+export async function reportProblem(
+  message: string,
+  meta: { appVersion: string; platform: string; userEmail?: string }
+): Promise<any> {
+  return request('/report-problem.php', {
+    method: 'POST',
+    form: {
+      message,
+      app_version: meta.appVersion,
+      platform: meta.platform,
+      user_email: meta.userEmail,
+    },
+  });
 }
 
 // ── Notifications push ───────────────────────────────────────────────────────

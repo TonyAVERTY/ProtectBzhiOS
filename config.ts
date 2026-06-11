@@ -12,6 +12,9 @@ export const API_ORIGIN = 'https://securebzh.fr';
 export const PRIVACY_URL = 'https://securebzh.fr/confidentialite';
 export const TERMS_URL = 'https://securebzh.fr/conditions-generales';
 
+// Réinitialisation du mot de passe (ouverte dans le navigateur).
+export const FORGOT_PASSWORD_URL = 'https://securebzh.fr/forgot-password';
+
 // Sentry (crash reporting). Laisser vide désactive Sentry.
 // Récupère le DSN sur sentry.io → Settings → Projects → Client Keys (DSN).
 export const SENTRY_DSN = '';
