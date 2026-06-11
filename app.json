@@ -6,6 +6,7 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "securebzh",
+    "platforms": ["ios", "android"],
     "newArchEnabled": true,
     "runtimeVersion": {
       "policy": "appVersion"
@@ -17,18 +18,25 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F172A"
+      "backgroundColor": "#F1F5F9",
+      "dark": {
+        "image": "./assets/splash-icon.png",
+        "backgroundColor": "#0F172A"
+      }
     },
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "fr.securebzh.mobile",
-      "buildNumber": "1",
+      "buildNumber": "3",
       "usesAppleSignIn": true,
       "infoPlist": {
-      "ITSAppUsesNonExemptEncryption": false
-    },
+        "ITSAppUsesNonExemptEncryption": false
+      },
       "entitlements": {
-        "aps-environment": "production"
+        "aps-environment": "production",
+        "com.apple.security.application-groups": [
+          "group.fr.securebzh.mobile"
+        ]
       }
     },
     "android": {
@@ -42,12 +50,36 @@
       ]
     },
     "plugins": [
+      "expo-secure-store",
       [
         "expo-notifications",
         {
           "color": "#2563EB"
         }
-      ]
+      ],
+      "expo-web-browser",
+      "expo-apple-authentication",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "SecureBzh utilise Face ID uniquement pour déverrouiller l'application, afin d'empêcher toute autre personne d'accéder aux données de surveillance de vos sites (statuts, rapports, équipe). Aucune donnée biométrique n'est collectée ni transmise."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "SecureBzh détecte uniquement les secousses de l'appareil pour vous permettre de signaler rapidement un problème à notre équipe (fonction « secouer pour signaler »). Aucune donnée de mouvement n'est enregistrée ni transmise."
+        }
+      ],
+      "expo-font",
+      [
+        "@bacons/apple-targets",
+        {
+          "appleTeamId": "G34AM6884R"
+        }
+      ],
+      "@sentry/react-native",
+      "expo-font"
     ],
     "extra": {
       "eas": {
