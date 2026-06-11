@@ -188,9 +188,19 @@ async function getSession(): Promise<string | null> {
   return SecureStore.getItemAsync(SESSION_KEY);
 }
 
+// Horodatage du dernier stockage de session (connexion). Permet de détecter
+// un 401 immédiatement après une connexion : sur certains flux (Apple
+// notamment), le serveur peut mettre quelques centaines de ms à rendre la
+// session disponible côté lecture juste après sa création.
+let lastSessionSetAt = 0;
+
 async function setSession(value: string | null): Promise<void> {
-  if (value) await SecureStore.setItemAsync(SESSION_KEY, value);
-  else await SecureStore.deleteItemAsync(SESSION_KEY);
+  if (value) {
+    await SecureStore.setItemAsync(SESSION_KEY, value);
+    lastSessionSetAt = Date.now();
+  } else {
+    await SecureStore.deleteItemAsync(SESSION_KEY);
+  }
 }
 
 async function getCsrf(): Promise<string | null> {
@@ -214,6 +224,8 @@ type RequestOptions = {
   form?: Record<string, string | number | undefined>;
   /** Inclut automatiquement le token CSRF dans le corps. */
   withCsrf?: boolean;
+  /** Usage interne : un seul re-essai après un 401 juste après connexion. */
+  _retried401?: boolean;
 };
 
 async function request<T = any>(path: string, opts: RequestOptions = {}): Promise<T> {
@@ -304,6 +316,14 @@ async function request<T = any>(path: string, opts: RequestOptions = {}): Promis
     if (res.status === 401 && !isAuthEndpoint(path) && session) {
       const currentSession = await getSession();
       if (currentSession === session) {
+        // Connexion établie il y a moins de 5 s : un 401 immédiat peut venir
+        // d'une latence de propagation de session côté serveur (observé après
+        // une connexion Apple) plutôt que d'une session réellement invalide.
+        // Un seul re-essai après une brève pause évite de déconnecter à tort.
+        if (!opts._retried401 && Date.now() - lastSessionSetAt < 5000) {
+          await new Promise((r) => setTimeout(r, 600));
+          return request<T>(path, { ...opts, _retried401: true });
+        }
         await setSession(null);
         await setCsrf(null);
         unauthorizedHandler?.();
