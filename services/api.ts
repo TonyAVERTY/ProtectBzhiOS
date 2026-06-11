@@ -274,10 +274,24 @@ async function request<T = any>(path: string, opts: RequestOptions = {}): Promis
   }
 
   if (!res.ok) {
-    const message =
+    const serverMessage =
       (typeof data?.error === 'string' && data.error) ||
       (typeof data?.message === 'string' && data.message) ||
-      friendlyMessageForStatus(res.status);
+      '';
+
+    let message = serverMessage;
+    if (!message) {
+      // Sur les endpoints d'auth, un 401 signifie « identifiants/code
+      // incorrects », pas une session expirée : message dédié pour ne
+      // jamais afficher "Erreur 401" lors d'une saisie 2FA invalide.
+      if (res.status === 401 && isAuthEndpoint(path)) {
+        message = path.startsWith('/2fa-')
+          ? 'Code incorrect. Vérifiez le code et réessayez.'
+          : 'Identifiants incorrects. Vérifiez et réessayez.';
+      } else {
+        message = friendlyMessageForStatus(res.status);
+      }
+    }
 
     // Session invalide/expirée sur un endpoint authentifié : on nettoie l'état
     // local et on prévient AuthContext pour ramener l'utilisateur à l'écran
