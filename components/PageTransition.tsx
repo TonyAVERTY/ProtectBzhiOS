@@ -37,7 +37,7 @@ import { hapticSelection } from '../services/haptics';
 const DURATION = 300; // ms — rapide mais visible
 const SLIDE = 28; // px — léger slide horizontal (entre 20 et 35)
 const START_OPACITY = 0.85; // opacité de départ (arrivée douce)
-const SWIPE_DISTANCE = 60; // px — distance minimale pour valider le swipe
+const SWIPE_DISTANCE = 36; // px — distance minimale pour valider le swipe
 
 // Index du dernier onglet affiché — PARTAGÉ entre tous les écrans pour
 // déduire le sens de navigation (l'index propre d'un écran est constant).
