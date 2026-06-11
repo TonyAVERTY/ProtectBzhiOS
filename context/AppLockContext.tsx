@@ -8,8 +8,22 @@ import React, {
 } from 'react';
 import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { useAuth } from './AuthContext';
+
+// Chargement PARESSEUX et protégé : expo-local-authentication fait un
+// requireNativeModule dès l'import, ce qui crashe l'app au démarrage si le
+// module natif est absent (dev client périmé, Expo Go). On dégrade proprement.
+type LAModule = typeof import('expo-local-authentication');
+let _la: LAModule | null | undefined;
+function getLA(): LAModule | null {
+  if (_la !== undefined) return _la;
+  try {
+    _la = require('expo-local-authentication') as LAModule;
+  } catch {
+    _la = null;
+  }
+  return _la;
+}
 
 type AppLockContextValue = {
   /** Le verrouillage est-il activé par l'utilisateur ? */
@@ -35,7 +49,7 @@ const AppLockContext = createContext<AppLockContextValue>({
 });
 
 export function AppLockProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, getAuthMethod } = useAuth();
   const [enabled, setEnabledState] = useState(false);
   const [locked, setLocked] = useState(false);
   const [ready, setReady] = useState(false);
@@ -44,7 +58,11 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
   // verrouiller à cause du passage en arrière-plan que l'invite provoque).
   const authInProgress = useRef(false);
 
-  // Charger la préférence et verrouiller au démarrage si activé ET utilisateur authentifié.
+  // Charger la préférence et verrouiller UNIQUEMENT à la restauration de
+  // session (démarrage à froid). Jamais après une connexion manuelle :
+  // l'utilisateur vient de prouver son identité avec son mot de passe —
+  // exiger Face ID dans la foulée donnait l'impression d'une app
+  // « verrouillée sans compte connecté ».
   useEffect(() => {
     (async () => {
       try {
@@ -52,15 +70,16 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
         const on = v === '1';
         enabledRef.current = on;
         setEnabledState(on);
-        // Ne verrouiller que si l'utilisateur est authentifié
-        setLocked(on && user !== null);
+        setLocked(on && user !== null && getAuthMethod() === 'restore');
       } catch {
         // par défaut désactivé
       } finally {
         setReady(true);
       }
     })();
-  }, [user]);
+    // user?.id (et non l'objet user) : évite de re-verrouiller quand refresh()
+    // recrée un objet identique après la connexion.
+  }, [user?.id, getAuthMethod]);
 
   // Reverrouiller dès que l'app passe en arrière-plan (seulement si utilisateur connecté).
   useEffect(() => {
@@ -76,10 +95,17 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const unlock = useCallback(async () => {
+    const LocalAuthentication = getLA();
+    if (!LocalAuthentication) {
+      // Module biométrique indisponible (dev client périmé) → on ne bloque pas
+      // l'utilisateur derrière un voile impossible à lever.
+      setLocked(false);
+      return true;
+    }
     authInProgress.current = true;
     try {
       const res = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Déverrouiller SecureBzh',
+        promptMessage: 'Confirmez votre identité pour accéder à vos sites surveillés',
         // Repli sur le code de l'appareil si Face ID échoue ou est indisponible.
         fallbackLabel: 'Utiliser le code',
         disableDeviceFallback: false,
@@ -101,12 +127,14 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setEnabled = useCallback(async (enable: boolean) => {
+    const LocalAuthentication = getLA();
+    if (!LocalAuthentication) return false; // pas de biométrie → impossible d'activer
     authInProgress.current = true;
     try {
       const res = await LocalAuthentication.authenticateAsync({
         promptMessage: enable
-          ? 'Confirmer pour activer le verrouillage'
-          : 'Confirmer pour désactiver le verrouillage',
+          ? 'Confirmez pour protéger vos données par Face ID à chaque ouverture'
+          : 'Confirmez pour ne plus exiger Face ID à l\'ouverture de l\'app',
         fallbackLabel: 'Utiliser le code',
         disableDeviceFallback: false,
         cancelLabel: 'Annuler',
@@ -144,6 +172,8 @@ export async function getBiometricSupport(): Promise<{
   isEnrolled: boolean;
   faceId: boolean;
 }> {
+  const LocalAuthentication = getLA();
+  if (!LocalAuthentication) return { hasHardware: false, isEnrolled: false, faceId: false };
   try {
     const hasHardware = await LocalAuthentication.hasHardwareAsync();
     const isEnrolled = await LocalAuthentication.isEnrolledAsync();

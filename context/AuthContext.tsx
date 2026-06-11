@@ -1,7 +1,13 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import * as api from '../services/api';
 import type { User } from '../services/api';
 import { registerForPushNotifications } from '../services/notifications';
+
+/** Origine de l'authentification courante :
+ *  - 'restore' : session restaurée au démarrage (l'utilisateur n'a rien prouvé) → verrouillage légitime.
+ *  - 'signin'  : connexion manuelle (mot de passe / Apple / Google à l'instant) → pas de verrouillage.
+ */
+type AuthMethod = 'restore' | 'signin' | null;
 
 type AuthContextValue = {
   user: User | null;
@@ -9,6 +15,8 @@ type AuthContextValue = {
   signIn: (user: User) => void;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Comment l'utilisateur courant a été authentifié (lu par AppLock). */
+  getAuthMethod: () => AuthMethod;
 };
 
 const AuthContext = createContext<AuthContextValue>({
@@ -17,11 +25,13 @@ const AuthContext = createContext<AuthContextValue>({
   signIn: () => {},
   signOut: async () => {},
   refresh: async () => {},
+  getAuthMethod: () => null,
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const authMethod = useRef<AuthMethod>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -39,6 +49,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     (async () => {
+      // Démarrage : restauration de session (pas une connexion manuelle).
+      authMethod.current = 'restore';
       await refresh();
       setIsLoading(false);
     })();
@@ -47,23 +59,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Enregistrer le token push dès qu'un utilisateur est authentifié (login OU
   // session restaurée). Centralisé ici pour garantir une session valide au
   // moment de l'appel — évite la course du fire-and-forget post-login.
+  // `promptIfNeeded: true` → la permission est demandée SYSTÉMATIQUEMENT si elle
+  // ne l'a pas encore été (iOS n'affiche la popup qu'une seule fois : les refus
+  // précédents ne re-déclenchent rien, c'est un no-op silencieux).
   useEffect(() => {
     if (user) {
-      registerForPushNotifications();
+      registerForPushNotifications({ promptIfNeeded: true });
     }
   }, [user?.id]);
 
-  const signIn = useCallback((u: User) => {
-    setUser(u);
-  }, []);
+  const signIn = useCallback(
+    (u: User) => {
+      // Connexion MANUELLE : l'utilisateur vient de prouver son identité →
+      // AppLock ne doit PAS verrouiller dans la foulée.
+      authMethod.current = 'signin';
+      // Bascule immédiate si l'objet user du login est complet (réactivité).
+      if (u) setUser(u);
+      // Puis réconciliation avec la session serveur via /me — comportement
+      // identique à un relancement d'app (fiable). Corrige le cas où l'app
+      // ne redirigeait pas vers le dashboard alors que la session était valide.
+      refresh();
+    },
+    [refresh]
+  );
 
   const signOut = useCallback(async () => {
+    authMethod.current = null;
     await api.logout();
     setUser(null);
   }, []);
 
+  const getAuthMethod = useCallback(() => authMethod.current, []);
+
   return (
-    <AuthContext.Provider value={{ user, isLoading, signIn, signOut, refresh }}>
+    <AuthContext.Provider value={{ user, isLoading, signIn, signOut, refresh, getAuthMethod }}>
       {children}
     </AuthContext.Provider>
   );
