@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
@@ -13,7 +14,9 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AppLockProvider, useAppLock } from './context/AppLockContext';
+import { AccessibilityProvider } from './context/AccessibilityContext';
 import { ToastProvider } from './context/ToastContext';
+import { FONT_ASSETS } from './services/fonts';
 import LoginScreen from './screens/LoginScreen';
 import LoadingScreen from './screens/LoadingScreen';
 import OverviewScreen from './screens/OverviewScreen';
@@ -152,16 +155,24 @@ function AppShell() {
 }
 
 export default function App() {
+  const [fontsLoaded] = useFonts(FONT_ASSETS);
+
+  if (!fontsLoaded) {
+    return <LoadingScreen />;
+  }
+
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <ToastProvider>
-          <AuthProvider>
-            <AppLockProvider>
-              <AppShell />
-            </AppLockProvider>
-          </AuthProvider>
-        </ToastProvider>
+        <AccessibilityProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <AppLockProvider>
+                <AppShell />
+              </AppLockProvider>
+            </AuthProvider>
+          </ToastProvider>
+        </AccessibilityProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

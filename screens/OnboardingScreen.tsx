@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Linking } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Linking } from 'react-native';
+import Text from '../components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PageTransition from '../components/PageTransition';
 import { Ionicons } from '@expo/vector-icons';

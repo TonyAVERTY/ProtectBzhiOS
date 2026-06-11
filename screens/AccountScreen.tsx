@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
@@ -11,17 +10,19 @@ import {
   Switch,
   Image,
   Share,
-  TextInput,
   Platform,
   RefreshControl,
   Clipboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Text from '../components/Text';
+import TextInput from '../components/TextInput';
 import { useAuth } from '../context/AuthContext';
 import { useTheme, ThemeMode } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { useAppLock, getBiometricSupport } from '../context/AppLockContext';
+import { useAccessibility } from '../context/AccessibilityContext';
 import PageTransition from '../components/PageTransition';
 import BottomSheet from '../components/BottomSheet';
 import * as api from '../services/api';
@@ -37,6 +38,7 @@ export default function AccountScreen() {
   const { mode, setMode, colors } = useTheme();
   const { showToast } = useToast();
   const { enabled: lockEnabled, setEnabled: setLockEnabled } = useAppLock();
+  const { dyslexiaMode, setDyslexiaMode } = useAccessibility();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [account, setAccount] = useState<Account | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
@@ -395,6 +397,25 @@ export default function AccountScreen() {
                   </TouchableOpacity>
                 );
               })}
+            </View>
+          </View>
+
+          {/* Accessibilité */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Accessibilité</Text>
+            <View style={styles.lockRow}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={styles.lockTitle}>Mode dyslexique</Text>
+                <Text style={styles.lockDesc}>
+                  Utilise une police conçue pour faciliter la lecture aux personnes dyslexiques.
+                </Text>
+              </View>
+              <Switch
+                value={dyslexiaMode}
+                onValueChange={setDyslexiaMode}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
             </View>
           </View>
 

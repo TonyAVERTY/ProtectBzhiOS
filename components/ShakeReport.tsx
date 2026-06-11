@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
   Platform,
   Alert,
 } from 'react-native';
+import Text from './Text';
+import TextInput from './TextInput';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import BottomSheet from './BottomSheet';

@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
@@ -13,6 +11,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import Text from '../components/Text';
+import TextInput from '../components/TextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as api from '../services/api';
 import type { Team, TeamMember, MemberAlerts } from '../services/api';

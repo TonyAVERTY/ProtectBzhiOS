@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import Text from '../components/Text';
 import PageTransition from '../components/PageTransition';
 import { useTheme } from '../context/ThemeContext';
 

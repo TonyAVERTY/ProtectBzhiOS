@@ -1,19 +1,19 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View,
-  Text,
   FlatList,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
   Alert,
-  TextInput,
   Platform,
   ScrollView,
   Switch,
   Dimensions,
 } from 'react-native';
+import Text from '../components/Text';
+import TextInput from '../components/TextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute, useNavigation } from '@react-navigation/native';
