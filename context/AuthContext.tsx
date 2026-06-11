@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import * as api from '../services/api';
 import type { User } from '../services/api';
 import { registerForPushNotifications } from '../services/notifications';
+import { useToast } from './ToastContext';
 
 /** Origine de l'authentification courante :
  *  - 'restore' : session restaurée au démarrage (l'utilisateur n'a rien prouvé) → verrouillage légitime.
@@ -32,6 +33,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const authMethod = useRef<AuthMethod>(null);
+  const { showToast } = useToast();
+  // Évite d'afficher plusieurs fois le message de session expirée si
+  // plusieurs requêtes échouent en même temps avec un 401.
+  const expiryHandled = useRef(false);
+
+  // Si une requête authentifiée échoue avec 401 (session invalide/expirée),
+  // l'API a déjà nettoyé la session locale : on déconnecte l'utilisateur côté
+  // app et on l'informe clairement, plutôt que de le laisser sur un écran qui
+  // accumule des erreurs silencieuses.
+  useEffect(() => {
+    api.setUnauthorizedHandler(() => {
+      if (expiryHandled.current) return;
+      expiryHandled.current = true;
+      setUser(null);
+      showToast('Votre session a expiré. Veuillez vous reconnecter.', 'info');
+    });
+    return () => api.setUnauthorizedHandler(null);
+  }, [showToast]);
 
   const refresh = useCallback(async () => {
     try {
@@ -73,6 +92,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Connexion MANUELLE : l'utilisateur vient de prouver son identité →
       // AppLock ne doit PAS verrouiller dans la foulée.
       authMethod.current = 'signin';
+      // Nouvelle session valide : une future expiration doit pouvoir
+      // re-déclencher le message « session expirée ».
+      expiryHandled.current = false;
       // Bascule immédiate si l'objet user du login est complet (réactivité).
       if (u) setUser(u);
       // Puis réconciliation avec la session serveur via /me — comportement
@@ -85,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     authMethod.current = null;
+    expiryHandled.current = false;
     await api.logout();
     setUser(null);
   }, []);

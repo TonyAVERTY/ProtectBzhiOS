@@ -135,6 +135,53 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Message clair et actionnable affiché à l'utilisateur quand le serveur ne
+ * fournit pas de message d'erreur exploitable (`error`/`message`). Jamais de
+ * code technique brut ("Erreur 401", "Network request failed"…) à l'écran.
+ */
+function friendlyMessageForStatus(status: number): string {
+  switch (status) {
+    case 0:
+      return 'Connexion impossible. Vérifiez votre connexion internet et réessayez.';
+    case 401:
+      return 'Votre session a expiré. Veuillez vous reconnecter.';
+    case 403:
+      return "Cette action n'est pas disponible avec votre offre actuelle.";
+    case 404:
+      return 'Information introuvable. Réessayez plus tard.';
+    case 408:
+      return 'Le serveur met trop de temps à répondre. Réessayez.';
+    case 409:
+      return 'Cette action n\'est plus possible. Actualisez la page et réessayez.';
+    case 422:
+      return 'Certaines informations sont invalides. Vérifiez et réessayez.';
+    case 429:
+      return 'Trop de tentatives. Merci de patienter quelques instants avant de réessayer.';
+    default:
+      if (status >= 500) {
+        return 'Le service est momentanément indisponible. Réessayez dans quelques instants.';
+      }
+      return 'Une erreur est survenue. Réessayez.';
+  }
+}
+
+/**
+ * Appelé quand une requête authentifiée échoue avec 401 (session invalide ou
+ * expirée) : permet à AuthContext de déconnecter l'utilisateur et d'afficher
+ * un message clair, plutôt que de laisser l'écran bloqué sur des erreurs.
+ */
+let unauthorizedHandler: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+/** Endpoints d'authentification : un 401 y est un résultat normal (identifiants
+ *  invalides), pas une session expirée → ne déclenche pas la déconnexion globale. */
+function isAuthEndpoint(path: string): boolean {
+  return path.startsWith('/auth-') || path.startsWith('/2fa-');
+}
+
 // ── Stockage session / CSRF ────────────────────────────────────────────────
 
 async function getSession(): Promise<string | null> {
@@ -201,7 +248,13 @@ async function request<T = any>(path: string, opts: RequestOptions = {}): Promis
     headers['Content-Type'] = 'application/x-www-form-urlencoded';
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { method, headers, body });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { method, headers, body });
+  } catch {
+    // Pas de réseau, DNS, timeout… → message clair plutôt que l'exception brute.
+    throw new ApiError(friendlyMessageForStatus(0), 0);
+  }
 
   // Capturer un éventuel cookie de session renvoyé (renouvellement côté serveur).
   const setCookie = res.headers.get('set-cookie');
@@ -221,7 +274,20 @@ async function request<T = any>(path: string, opts: RequestOptions = {}): Promis
   }
 
   if (!res.ok) {
-    const message = data?.error || data?.message || `Erreur ${res.status}`;
+    const message =
+      (typeof data?.error === 'string' && data.error) ||
+      (typeof data?.message === 'string' && data.message) ||
+      friendlyMessageForStatus(res.status);
+
+    // Session invalide/expirée sur un endpoint authentifié : on nettoie l'état
+    // local et on prévient AuthContext pour ramener l'utilisateur à l'écran
+    // de connexion avec un message clair.
+    if (res.status === 401 && !isAuthEndpoint(path)) {
+      await setSession(null);
+      await setCsrf(null);
+      unauthorizedHandler?.();
+    }
+
     throw new ApiError(message, res.status, data);
   }
 
