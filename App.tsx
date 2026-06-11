@@ -14,7 +14,6 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AppLockProvider, useAppLock } from './context/AppLockContext';
 import { ToastProvider } from './context/ToastContext';
-import { LanguageProvider } from './context/LanguageContext';
 import LoginScreen from './screens/LoginScreen';
 import LoadingScreen from './screens/LoadingScreen';
 import OverviewScreen from './screens/OverviewScreen';
@@ -26,7 +25,8 @@ import LockScreen from './screens/LockScreen';
 import OnboardingScreen from './screens/OnboardingScreen';
 import TabBar from './components/TabBar';
 import OfflineBanner from './components/OfflineBanner';
-import { addNotificationListeners } from './services/notifications';
+import ShakeReport from './components/ShakeReport';
+import { addNotificationListeners, registerForPushNotifications } from './services/notifications';
 import { useOnboarding } from './hooks/useOnboarding';
 import * as Sentry from '@sentry/react-native';
 import { SENTRY_DSN } from './config';
@@ -70,11 +70,22 @@ function RootNavigator() {
   const { user, isLoading } = useAuth();
   const { onboarded, complete } = useOnboarding();
 
+  // Demande de permission notifications SYSTÉMATIQUE à l'ouverture de l'app
+  // (avant même la connexion). iOS n'affiche la popup qu'une fois : si déjà
+  // accordée/refusée, l'appel est silencieux. Le token push est (ré)enregistré
+  // côté serveur après connexion par AuthContext.
+  useEffect(() => {
+    registerForPushNotifications({ promptIfNeeded: true });
+  }, []);
+
   useEffect(() => {
     const cleanup = addNotificationListeners((data) => {
-      // Tap sur une notif liée à un site → ouvrir l'onglet Sites.
+      // Tap sur une notif liée à un site → ouvrir l'onglet Sites ET le détail du site.
       if (data?.site_id && navigationRef.isReady()) {
-        (navigationRef.navigate as any)('Main', { screen: 'Sites' });
+        (navigationRef.navigate as any)('Main', {
+          screen: 'Sites',
+          params: { openSiteId: Number(data.site_id) },
+        });
       }
     });
     return cleanup;
@@ -134,6 +145,7 @@ function AppShell() {
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
       <RootNavigator />
       <OfflineBanner />
+      <ShakeReport />
       {showLock && <LockScreen />}
     </NavigationContainer>
   );
@@ -143,15 +155,13 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <LanguageProvider>
-          <ToastProvider>
-            <AuthProvider>
-              <AppLockProvider>
-                <AppShell />
-              </AppLockProvider>
-            </AuthProvider>
-          </ToastProvider>
-        </LanguageProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <AppLockProvider>
+              <AppShell />
+            </AppLockProvider>
+          </AuthProvider>
+        </ToastProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );
