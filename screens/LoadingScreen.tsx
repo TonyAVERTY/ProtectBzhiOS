@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
-import AnimatedCubeScreen from '../components/AnimatedCubeScreen';
+import PageTransition from '../components/PageTransition';
 import { useTheme } from '../context/ThemeContext';
 
 /**
@@ -10,7 +10,7 @@ import { useTheme } from '../context/ThemeContext';
 export default function LoadingScreen() {
   const { colors } = useTheme();
   return (
-    <AnimatedCubeScreen style={{ flex: 1 }}>
+    <PageTransition style={{ flex: 1 }}>
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <Text style={styles.logo}>
         <Text style={{ color: colors.text }}>Secure</Text>
@@ -18,7 +18,7 @@ export default function LoadingScreen() {
       </Text>
       <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} />
     </View>
-    </AnimatedCubeScreen>
+    </PageTransition>
   );
 }
 

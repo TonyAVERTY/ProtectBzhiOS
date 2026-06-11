@@ -9,7 +9,7 @@ import {
   Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AnimatedCubeScreen from '../components/AnimatedCubeScreen';
+import PageTransition from '../components/PageTransition';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { ThemeColors } from '../config';
@@ -79,7 +79,7 @@ export default function ReportsScreen() {
   const filtered = siteFilter == null ? reports : reports.filter((r) => r.id === siteFilter);
 
   return (
-    <AnimatedCubeScreen style={{ flex: 1 }}>
+    <PageTransition style={{ flex: 1 }}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.header}>
         <Text style={styles.title}>Rapports</Text>
@@ -214,7 +214,7 @@ export default function ReportsScreen() {
         </ScrollView>
       )}
       </SafeAreaView>
-    </AnimatedCubeScreen>
+    </PageTransition>
   );
 }
 

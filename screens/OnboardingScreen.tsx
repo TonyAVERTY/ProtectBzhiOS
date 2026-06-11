@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AnimatedCubeScreen from '../components/AnimatedCubeScreen';
+import PageTransition from '../components/PageTransition';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 
@@ -31,7 +31,7 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
       if (status === 'denied') {
         Alert.alert(
           'Notifications désactivées',
-          "Les notifications sont bloquées pour SecureBzh. Activez-les dans les Réglages iOS pour être alerté des pannes.",
+          "Sans notifications, SecureBzh ne pourra pas vous prévenir en temps réel si l'un de vos sites tombe en panne — vous ne le découvrirez que par email ou en ouvrant l'app. Vous pouvez les activer à tout moment dans Réglages iOS → SecureBzh → Notifications.",
           [
             { text: 'Plus tard', style: 'cancel' },
             { text: 'Ouvrir les Réglages', onPress: () => Linking.openSettings() },
@@ -83,8 +83,8 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
             colors={colors}
             icon="notifications"
             title={"Être alerté en temps réel"}
-            body={"C'est le cœur de SecureBzh : recevez une notification dès qu'un site tombe en panne, qu'il est rétabli, ou qu'un certificat SSL / domaine arrive à expiration."}
-            note={"iOS va vous demander l'autorisation juste après."}
+            body={"C'est le cœur de SecureBzh : recevez une notification dès qu'un site tombe en panne, qu'il est rétabli, ou qu'un certificat SSL / domaine arrive à expiration. Sans cette autorisation, vous ne serez prévenu que par email — souvent trop tard pour réagir vite."}
+            note={"iOS va vous demander l'autorisation juste après. SecureBzh n'envoie que des alertes liées à VOS sites : jamais de publicité ni de messages promotionnels."}
             primaryLabel={'Activer les notifications'}
             onPrimary={handleEnableNotifs}
             secondaryLabel={'Plus tard'}
@@ -100,8 +100,8 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
             colors={colors}
             icon="lock-closed"
             title={"Protéger vos données"}
-            body={"Verrouillez l'application avec Face ID ou le code de votre iPhone. Vos sites, alertes et informations restent privés."}
-            note={"Face ID vous sera demandé pour confirmer."}
+            body={"Verrouillez l'application avec Face ID ou le code de votre iPhone : si quelqu'un emprunte votre téléphone, il ne pourra pas consulter vos sites surveillés, vos rapports ni votre équipe. La reconnaissance reste gérée par iOS — SecureBzh n'accède jamais à votre visage ni à votre code."}
+            note={"Face ID vous sera demandé une fois pour confirmer l'activation. Modifiable à tout moment dans Compte → Sécurité."}
             primaryLabel={'Activer le verrouillage'}
             onPrimary={handleEnableLock}
             secondaryLabel={'Plus tard'}
@@ -113,7 +113,7 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <AnimatedCubeScreen style={{ flex: 1 }}>
+    <PageTransition style={{ flex: 1 }}>
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
         {/* Indicateur d'étapes */}
@@ -134,7 +134,7 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
         {renderStep()}
       </FadeInView>
     </SafeAreaView>
-    </AnimatedCubeScreen>
+    </PageTransition>
   );
 }
 
@@ -164,7 +164,7 @@ function StepView({
   busy?: boolean;
 }) {
   return (
-    <AnimatedCubeScreen style={{ flex: 1 }}>
+    <PageTransition style={{ flex: 1 }}>
     <View style={styles.stepInner}>
       <View style={styles.iconWrap}>
         <Ionicons name={icon} size={54} color={colors.primary} />
@@ -193,7 +193,7 @@ function StepView({
         ) : null}
       </View>
     </View>
-    </AnimatedCubeScreen>
+    </PageTransition>
   );
 }
 

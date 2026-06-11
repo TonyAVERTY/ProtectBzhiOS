@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import AnimatedCubeScreen from '../components/AnimatedCubeScreen';
+import PageTransition from '../components/PageTransition';
 import * as api from '../services/api';
 import type { Overview } from '../services/api';
 import { ThemeColors } from '../config';
@@ -86,19 +86,23 @@ export default function OverviewScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      </SafeAreaView>
+      <PageTransition style={{ flex: 1 }}>
+        <SafeAreaView style={styles.container} edges={['top']}>
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        </SafeAreaView>
+      </PageTransition>
     );
   }
 
   if (error && !data) {
     return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <ErrorState onRetry={load} />
-      </SafeAreaView>
+      <PageTransition style={{ flex: 1 }}>
+        <SafeAreaView style={styles.container} edges={['top']}>
+          <ErrorState onRetry={load} />
+        </SafeAreaView>
+      </PageTransition>
     );
   }
 
@@ -111,7 +115,7 @@ export default function OverviewScreen() {
       : '#F59E0B';
 
   return (
-    <AnimatedCubeScreen style={{ flex: 1 }}>
+    <PageTransition style={{ flex: 1 }}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScrollView
           contentContainerStyle={styles.scroll}
@@ -236,7 +240,7 @@ export default function OverviewScreen() {
         )}
         </ScrollView>
       </SafeAreaView>
-    </AnimatedCubeScreen>
+    </PageTransition>
   );
 }
 

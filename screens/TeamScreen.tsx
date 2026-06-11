@@ -16,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as api from '../services/api';
 import type { Team, TeamMember, MemberAlerts } from '../services/api';
-import AnimatedCubeScreen from '../components/AnimatedCubeScreen';
+import PageTransition from '../components/PageTransition';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { ThemeColors } from '../config';
@@ -165,7 +165,7 @@ export default function TeamScreen() {
   }
 
   return (
-    <AnimatedCubeScreen style={{ flex: 1 }}>
+    <PageTransition style={{ flex: 1 }}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.header}>
         <Text style={styles.title}>Équipe</Text>
@@ -302,7 +302,7 @@ export default function TeamScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
       </SafeAreaView>
-    </AnimatedCubeScreen>
+    </PageTransition>
   );
 }
 
